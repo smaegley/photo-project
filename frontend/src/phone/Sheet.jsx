@@ -39,7 +39,12 @@ export default function Sheet({ open, onClose, children, height, label }) {
     const panel = panelRef.current;
     let start = null;    // { x, y, t }
     let dragging = null; // null: not decided yet
+    const springBack = () => {
+      panel.style.transition = "transform .2s ease-out";
+      panel.style.transform = "";
+    };
     const onStart = (e) => {
+      if (start && dragging) springBack(); // a second finger ends the drag
       const touch = e.touches[0];
       start = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, t: e.timeStamp } : null;
       dragging = null;
@@ -62,10 +67,7 @@ export default function Sheet({ open, onClose, children, height, label }) {
         const dy = e.changedTouches[0].clientY - start.y;
         const flicked = dy > 20 && dy / (e.timeStamp - start.t) >= 0.5;
         if (e.type === "touchend" && (dy >= 90 || flicked)) onClose();
-        else {
-          panel.style.transition = "transform .2s ease-out";
-          panel.style.transform = "";
-        }
+        else springBack();
       }
       start = null;
     };

@@ -2,8 +2,11 @@ import { MONTHS } from "./headings";
 
 const SEASON_AND_YEAR = /(spring|summer|fall|autumn|winter).*\d{4}/i;
 
-// A photo's date in words, saying only as much as is actually known.
+// A photo's date in words.
 export function dateWords({ origin, date_start, date_end, date_precision, date_raw }) {
+  // Slides and scans show the date as it was written down, qualifiers and all, as
+  // desktop does. A digital photo's date_raw is a timestamp.
+  if ((origin === "slide" || origin === "scan") && date_raw) return date_raw;
   if (!date_start) return "Undated";
   // Split the string: new Date("YYYY-MM-DD") can be the day before, west of Greenwich.
   const [year, month, day] = date_start.split("-");

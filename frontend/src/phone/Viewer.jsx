@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { dateWords } from "./dateWords";
 import { classifySwipe, clampPan, fitSize, pinchTo, zoomAt } from "./gestures";
 import InfoSheet from "./InfoSheet";
+import { useDetail } from "./useDetail";
 
 const TAP_SLOP = 10;       // px a finger may wander and still be a tap
 const TAP_MS = 400;
@@ -33,6 +34,7 @@ export default function Viewer({ photos, total, index, onIndex, onClose, onLoadM
 
   const photo = photos[index];
   const backUrl = back?.id === photo.id ? back.url : null;
+  const loaded = useDetail(photo.id);
 
   // ---- drawing ----
   const setView = useCallback((view, animate) => {
@@ -215,6 +217,10 @@ export default function Viewer({ photos, total, index, onIndex, onClose, onLoadM
   };
 
   // ---- info sheet ----
+  const openInfo = () => {
+    if (loaded.failed) loaded.retry(); // opening the sheet is a new attempt
+    setInfoOpen(true);
+  };
   const closeInfo = useCallback(() => setInfoOpen(false), []);
   const flip = (url) => {
     setView(FIT);
@@ -253,7 +259,7 @@ export default function Viewer({ photos, total, index, onIndex, onClose, onLoadM
         <p role="status">
           {(index + 1).toLocaleString()} of {total.toLocaleString()}{backUrl && " · Back"}
         </p>
-        <button aria-label="Photo details" onClick={() => setInfoOpen(true)}>
+        <button aria-label="Photo details" onClick={openInfo}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
                strokeLinecap="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9.5" /><path d="M12 11v5.5" /><path d="M12 7.5v.01" strokeWidth="2.6" />
@@ -264,7 +270,7 @@ export default function Viewer({ photos, total, index, onIndex, onClose, onLoadM
         {/* SLOT (§16.6): the Share / Save button goes here. */}
       </div>
 
-      <InfoSheet open={infoOpen} onClose={closeInfo} photo={photo} showingBack={!!backUrl}
+      <InfoSheet open={infoOpen} onClose={closeInfo} photo={photo} loaded={loaded} showingBack={!!backUrl}
                  onFlip={flip} onFilter={onFilter} />
     </div>
   );

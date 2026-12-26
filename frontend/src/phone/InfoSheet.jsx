@@ -1,40 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { api } from "../api";
 import { dateWords } from "./dateWords";
 import Sheet from "./Sheet";
 
-// A photo's detail lists its events by name; the filter needs their ids. The list is
-// fetched once, by the first photo that has an event.
-let eventIds = null; // Promise<Map<name, id>>
-function loadEventIds() {
-  eventIds ??= api.events().then((list) => new Map(list.map((e) => [e.name, e.id])));
-  eventIds.catch(() => { eventIds = null; });
-  return eventIds;
-}
-
-async function loadDetail(id) {
-  const detail = await api.photo(id);
-  const ids = detail.events.length ? await loadEventIds() : null;
-  return { ...detail, events: detail.events.map((name) => ({ name, id: ids.get(name) })) };
-}
-
-// The read-only details of `photo`. `onFlip` gets the URL of the back of the photo, or
-// null for the front.
-export default function InfoSheet({ open, onClose, photo, showingBack, onFlip, onFilter }) {
-  const [result, setResult] = useState(null); // { id, detail } or { id, failed: true }
-  const { detail, failed } = result?.id === photo.id ? result : {};
-
-  const load = useCallback(() => {
-    let wanted = true;
-    setResult(null);
-    loadDetail(photo.id).then(
-      (d) => wanted && setResult({ id: photo.id, detail: d }),
-      () => wanted && setResult({ id: photo.id, failed: true })
-    );
-    return () => { wanted = false; };
-  }, [photo.id]);
-
-  useEffect(() => { if (open) return load(); }, [open, load]);
+// The read-only details of `photo`; `loaded` is what useDetail has for it. `onFlip`
+// gets the URL of the back of the photo, or null for the front.
+export default function InfoSheet({ open, onClose, photo, loaded, showingBack, onFlip, onFilter }) {
+  const { failed, retry } = loaded;
+  const detail = failed ? undefined : loaded.detail;
 
   return (
     <Sheet open={open} onClose={onClose} label="Photo details">
@@ -72,7 +43,7 @@ export default function InfoSheet({ open, onClose, photo, showingBack, onFlip, o
       {failed && (
         <div className="phone-info-status" role="alert">
           <p>Couldn’t load the details.</p>
-          <button className="phone-button" onClick={load}>Try again</button>
+          <button className="phone-button" onClick={retry}>Try again</button>
         </div>
       )}
       {detail?.back_url && (
