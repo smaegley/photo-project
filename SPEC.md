@@ -2471,3 +2471,267 @@ up, disposable). Nothing was written to any database.
    older masters that carry event keywords in the catalog found **3 with IPTC keyword
    records in the file** (all in `2004/December`) and none with XMP `dc:subject` — so
    some files do carry keywords, most do not. Read IPTC as well as XMP.
+
+---
+
+## 16. Phase 5 design — Phone experience (2026-12-26)
+
+> **Status: DESIGN APPROVED by Steve 2026-12-26. Not built.** Mockups of the five
+> screens: `.superpowers/brainstorm/222798-1798314099/content/phone-flow.html`
+> (local to dev, not in git).
+
+### 16.1 Why
+The app was designed for a desk. Most of the family opens it on a phone — Steve's
+daughter and mother never use a computer for it — and on a phone today they get the
+desktop layout squeezed: a side filter rail, a date slider and a map band above the
+photos, and a viewer driven by keyboard and mouse. There is no phone layout anywhere
+in the frontend.
+
+**What a phone visitor is there to do (Steve, 2026-12-26):** see the latest photos,
+and everything added since the last visit. Filtering is mostly Steve's own use: people
+first, then year or year range. Download and share are the important actions on a
+photo.
+
+### 16.2 Goals, non-goals, anti-goals
+**Goals**
+- Opening the site on a phone shows photos immediately, newest first, in a grid that
+  scrolls like a phone photo app.
+- A visitor can see what was added since their last visit in one tap.
+- Filters are quick to add and then leave the screen; the photos get the space.
+- A photo opens full screen, swipes to the next, and can be shared or saved to the
+  phone in one tap. Details sit behind an "i".
+
+**Non-goals (first version)**
+- Any editing or admin on the phone: tagging, places, events, captions, rotation,
+  cull, Inbox, Review faces. Steve uses the desktop app for those.
+- The map. It is secondary; it comes in a later slice if wanted (§16.11).
+- The Slide / Scanned / Digital view tabs and the Rolls view with index cards.
+- A tablet layout. Tablets keep the desktop app.
+- An installable app, offline use, notifications.
+
+**Anti-goals — it has failed if any of these happen**
+- The desktop app changes in look or behaviour.
+- A pending or culled photo becomes reachable by a viewer through anything added here.
+- A phone downloads the admin code or the map library just to browse.
+
+### 16.3 Decisions (Steve, 2026-12-26)
+| # | Decision |
+|---|---|
+| 1 | The phone experience is its own interface. It does not replace or reshape the desktop one. |
+| 2 | Admin stays on desktop. |
+| 3 | Grid of thumbnails, tap to open (not a one-photo-per-row feed). |
+| 4 | Default order is newest first. The visitor can flip to oldest first, e.g. to walk an event or a date range in order. |
+| 5 | Oldest first is the order desktop uses today (§12.5), so a slide roll reads in Wendel's card order. Newest first is its exact reverse. |
+| 6 | Photos with no date stay at the end in both directions. |
+| 7 | "New since your last visit" means everything published since then, whatever its date — a newly released old scan counts. |
+| 8 | On a photo: share and download matter most. Editing place / people / event on the phone is wanted only if it causes no UI trouble; it is left out of the first version. |
+| 9 | Filters: people first, by name; no face pictures needed. Then dates. |
+| 10 | Dates filter by year; a range is a first and a last year. |
+| 11 | Built as a separate phone interface inside the same app and address (§16.4, approach A). |
+
+### 16.4 Approaches considered
+- **A. Separate phone interface inside the same app — chosen.** Same address, same
+  Cloudflare login. At load the app looks at the device and mounts either the new
+  phone interface or today's desktop app. They share `api.js` and nothing else. Each is
+  a separate lazy-loaded bundle.
+- **B. Make the existing components responsive.** Rejected: `App.jsx` and its
+  components carry all the admin state, so reshaping them risks the tool Steve uses
+  daily, and it pulls toward one compromised layout — against decision 1.
+- **C. A second site on its own hostname.** Rejected: a new Cloudflare hostname and
+  Access policy, a second build and deploy, and the family would need to know which
+  link to use. A gives the same separation without any of it.
+
+### 16.5 The screens
+Flow agreed from the mockups. Layout and behaviour are fixed here; colour, type and
+spacing are the builder's, within the app's existing light/dark themes.
+
+**1. Grid (opening screen)**
+- One slim top bar: title and photo count on the left; a sort toggle ("Newest" /
+  "Oldest") and a **Filter** button on the right; a small menu (⋯) holding "Desktop
+  version" and "Sign out".
+- Three square thumbnails across, 2 px gaps, edge to edge. Headings between groups
+  follow how precisely the photo is dated *(DEV's call)*: a day- or month-dated photo
+  sits under its month ("November 2026"); a year- or season-dated one under its year
+  ("1985"); a decade-dated one — all 1,125 scans today — under its decade ("1980s"),
+  never "January 1980". A slide roll stays together under its roll's start month, as
+  it sorts (§12.5). Undated photos come last under "Undated". `PhotoOut` gains
+  `sort_date` and `date_precision` for this.
+- Infinite scroll. Closing a photo returns to the same scroll position.
+- When there are new photos, a single line under the top bar: "23 new since your last
+  visit · Show". Tapping it filters the grid to those photos; it then reads
+  "Showing 23 new · Show all".
+- Empty result: a plain message and a "Clear filters" button.
+
+**2. Filter sheet** — slides up from the bottom over a dimmed grid; drag down or tap
+outside to close. Three tabs:
+- **People:** a search box and a list of names with live counts, most photos first.
+  Tap to select; several may be selected and combine exactly as on desktop: **any of**
+  the selected people (`queries._apply`), while people, dates, events and places
+  narrow each other. No server change. Names with no photos under the current filters
+  are greyed out. No face pictures, no family grouping. *(DEV's call — an "all of
+  them" mode would be new server work and is not in this version.)*
+- **Dates:** year chips, newest decade first, each decade a labelled row. One tap picks
+  a year; a second tap on another year makes a range between them; tapping a selected
+  end clears it. Years before 1990 are offered as decade chips (the range still applies
+  by year underneath). Bounds come from `/api/photos/meta`.
+  Matching is desktop's overlap rule (§3.8): a photo appears if its date range touches
+  the chosen years. So picking 1995 includes every scan dated only "1990s", and a
+  slide filtered in by its own date may sit under its roll's earlier month heading.
+  **Confirmed by Steve — §16.14.**
+- **More:** Events and Places as two name lists with live counts, same behaviour as
+  People.
+- A fixed button at the bottom: "Show N photos", with N live. It closes the sheet.
+  Selections apply as they are made, so closing the sheet any other way keeps them.
+
+**3. Grid with filters applied** — the sheet is gone. Under the top bar is one line of
+chips, one per filter ("Kate ✕", "2015–2018 ✕") plus "Clear"; it scrolls sideways if
+long. The Filter button shows the number of active filters. The top bar count is the
+result count.
+
+**4. Photo viewer** — black, full screen, the 2560 px display derivative.
+- Swipe left/right for next/previous (loading further pages as needed); pinch and
+  double-tap to zoom, drag to pan when zoomed; swipe down or the back arrow to close.
+- Top: back arrow, "2 of 412", an **i** button. Bottom: one **Share / Save** button.
+  A single tap on the photo hides and shows these controls.
+- The phone's own back button/gesture closes the viewer (and the filter or info sheet
+  if one is open) rather than leaving the site.
+
+**5. Info sheet ("i")** — slides up over the lower part of the photo. Read-only:
+date (as desktop words it, honouring precision), people, place, events, caption;
+for slides, Wendel's notes and "Mag N · Slide M"; for scans with a back, a "Show back"
+button that swaps the image. Tapping a person, place or event closes the viewer and
+applies that as the only filter.
+
+### 16.6 Share and save
+- **One button.** Where the browser can share files (`navigator.canShare({files})`),
+  the button opens the phone's share sheet with the image file itself — never a link,
+  since the site is behind the family login. On an iPhone that sheet contains "Save
+  Image", which is how a photo reaches the camera roll; a plain download link would put
+  it in Files. Where file sharing is not available, the button is a normal download
+  link.
+- **What is shared:** the display derivative (≤ 2560 px JPEG) for every origin — the
+  bytes already on screen. File name follows the desktop download rule
+  (`Lightbox.jsx` `buildDownloadName`); move that function somewhere both interfaces
+  import it rather than copying it.
+- **Browser rule to respect:** the share call must happen directly in the tap. Fetch
+  the image as a blob when the photo is shown (it is already in the browser cache), so
+  the tap does no waiting first.
+- Log both as a `download` usage event, as desktop does, so the existing admin usage
+  panel counts phone shares without being edited *(DEV's call)*.
+- **Can only be tested on prod.** Browsers allow the share sheet on https only, and dev
+  is plain http. On dev, verify the fallback and the blob preparation; the share sheet
+  itself is checked by Steve on his own phone after deploy.
+
+### 16.7 "New since your last visit"
+- **A publish date per photo.** New column `photo.published_at`. Set to now whenever a
+  photo goes from `pending` to `published` (Inbox publish, `admin.py`), and on insert
+  by any importer that creates a photo already published (`import_photos`). Restoring a
+  culled photo does not change it. The migration backfills existing rows with
+  `imported_at` (slides have none and stay null — never "new").
+- **A visit record per user.** New columns `user.visit_at` and `user.prev_visit_at`.
+  The phone calls `POST /api/visit` on page load, and again when the tab comes back
+  to the foreground more than 4 hours after the last call — phone browsers keep a tab
+  alive for days without reloading. On such a return the phone starts fresh: viewer and
+  sheets closed, filters cleared, grid reloaded from the top *(DEV's call)*. The rule:
+  - no `visit_at` yet → set `visit_at = now`; nothing is new (first-time visitors see
+    no line);
+  - `visit_at` more than 4 hours old → `prev_visit_at = visit_at`, `visit_at = now`;
+  - otherwise unchanged (still the same visit).
+  It returns `new_since = prev_visit_at` and the count of visible photos with
+  `published_at > new_since`.
+- "New" is therefore measured from the **start** of the previous visit. A photo
+  published while she was last browsing may show as new again; that is preferred to
+  missing one.
+- The "Show" tap adds `published_after=new_since` to the photo query; it combines with
+  the other filters and the counts follow it.
+- Desktop does not call `/api/visit` and shows no "new" line. *(Builder's call when the
+  desktop work is next touched; not part of this.)*
+- This is a write on a browse path. It is one short single-row update at most once per
+  page load, on its own session, never from an image route (§10.16).
+
+### 16.8 Server changes
+One additive migration (down_revision `e7f8a9b0c1d2`): `photo.published_at` (indexed),
+`user.visit_at`, `user.prev_visit_at`, with the backfill above.
+
+- `GET /api/photos` and `/api/photos/ids`: new `sort=asc|desc` (default `asc`, today's
+  behaviour, so desktop is untouched) and `published_after=<datetime>`.
+  `desc` reverses every key of the §12.5 ordering **except** the null-date flag, which
+  stays last. Facet counts honour `published_after` like any other filter.
+- `POST /api/visit` as in §16.7.
+- `PhotoOut` gains `sort_date` and `date_precision` (additive).
+- Everything stays behind `queries.visible()`. `tests/check_visibility.py` is extended
+  to walk the new parameters and `/api/visit` (its count must not include hidden
+  photos) and must pass.
+
+### 16.9 Frontend structure
+- `frontend/src/phone/` holds the whole phone interface (`PhoneApp.jsx`, grid, filter
+  sheet, viewer, info sheet, `phone.css`). It imports `api.js` and the shared
+  download-name helper, and nothing from `components/`.
+- `main.jsx` chooses once at load and lazy-imports the chosen side, so a phone never
+  downloads the desktop/admin bundle or MapLibre, and vice versa. `App.jsx` and
+  `components/` are not edited except for the entry change and the helper move.
+- **Which device is a phone:** a touch-first device whose shorter screen side is under
+  about 500 CSS px (so a phone held sideways is still a phone, and tablets are not).
+  A stored choice overrides it: "Desktop version" in the phone menu sets it, and the
+  desktop header then shows a "Phone version" link to go back. The exact test is the
+  builder's.
+- No router is added. The viewer and sheets push browser history entries so the back
+  button closes them. Filters and sort live in memory for the visit; the sort choice
+  is remembered on the device.
+- No new runtime dependency unless hand-written pinch-zoom proves unreliable on iOS
+  Safari; if one is added, say so in the build log.
+- Thumbnails are 400 px on the long edge (`THUMB_MAX`), enough for three across at
+  phone densities; no new derivative size.
+- Theme follows the user's existing setting (light / dark / system).
+
+### 16.10 Constraints
+- iOS Safari and Android Chrome, current versions. Tap targets at least 44 px. Honour
+  the phone's safe areas (notch, home bar) and reduced-motion setting.
+- Scrolling stays smooth after a few thousand photos have loaded; if plain lazy images
+  are not enough the builder adds windowing.
+- Dev is missing image files for roughly half the photos added on prod since
+  2026-11-14 (rows came with the snapshot, files did not). The grid must show a quiet
+  placeholder for a missing image, as desktop does; it is also what a failed load on a
+  weak connection looks like.
+
+### 16.11 Build order (slices)
+1. **Server:** migration, `sort`, `published_after`, `/api/visit`, visibility check
+   extended.
+2. **Phone shell + grid:** device choice in `main.jsx`, lazy split, top bar, grid with
+   month headings, infinite scroll, sort toggle, menu.
+3. **Viewer:** swipe, zoom, close gestures, history, info sheet.
+4. **Share / save** and usage logging.
+5. **Filter sheet + chips:** People, Dates, More.
+6. **New since last visit** line.
+7. **Polish and release:** real-phone pass by Steve on dev over the LAN
+   (`http://10.0.1.121:5173/`), deploy request to ops, share sheet checked on prod;
+   STATUS.md, CLAUDE.md and README updated.
+
+Later, only if wanted: the map inside "More"; light editing in the info sheet
+(decision 8); the "new" line on desktop.
+
+### 16.12 Acceptance
+- On a phone, the site opens to a newest-first grid with no desktop chrome; on a
+  laptop it is exactly today's app.
+- Flipping the sort on a single roll shows it in Wendel's card order.
+- Selecting a person and a year range takes a handful of taps, and afterwards nothing
+  but one chip line stands between the top bar and the photos.
+- A photo published today shows under "new since your last visit" for someone who last
+  visited yesterday, even if it was taken in 1975, and not for a first-time visitor.
+- From an open photo, one tap brings up the phone's share sheet with the image, and
+  "Save Image" puts it in the camera roll (checked on prod).
+- The phone's back button closes a photo or a sheet instead of leaving the site.
+- `check_visibility` passes; no pending or culled photo appears in the grid, the
+  counts, or the "new" count.
+- The phone bundle contains no admin components and no MapLibre.
+
+### 16.13 Left to the builder
+Visual design within the existing themes; gesture implementation; the exact phone
+test; page size; whether windowing is needed; component breakdown inside
+`src/phone/`; wording of empty and error states.
+
+### 16.14 Year filter and decade-dated scans — resolved (Steve, 2026-12-26)
+**Keep desktop's overlap rule.** Every scan is dated by decade only, so choosing "1995"
+returns all 1990s scans alongside the photos actually dated 1995. That is accepted: a
+scan "from the 1990s" may well be from 1995, and hiding it is the worse error. No
+strict date-match mode is built.

@@ -33,3 +33,6 @@ frontend/.env
 
 # ML model weights for the ingest image — installed on the host, never committed
 models/
+
+# brainstorming mockups (local only)
+.superpowers/
