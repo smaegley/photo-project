@@ -1678,6 +1678,7 @@ def publish_photos(body: PhotoIdsReq, db: Session = Depends(get_db),
                                           m.Photo.visibility == m.VIS_PENDING).all():
             prev[str(p.id)] = m.VIS_PENDING
             p.visibility = m.VIS_PUBLISHED
+            p.published_at = m.utcnow()
             if p.outing_id is not None:
                 by_outing[p.outing_id].append(p.id)
     tagged: list[list[int]] = []

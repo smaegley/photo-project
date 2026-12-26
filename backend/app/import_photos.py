@@ -215,8 +215,9 @@ def run(dry_run: bool = False, people_csv: Path | None = None) -> None:
                 photo = db.query(m.Photo).filter(m.Photo.source_file == source_file).first()
                 is_new = photo is None
                 if is_new:
+                    now = datetime.now(timezone.utc)
                     photo = m.Photo(source_file=source_file, origin="scan",
-                                    imported_at=datetime.now(timezone.utc))
+                                    imported_at=now, published_at=now)
                     db.add(photo)
                 elif photo.origin == "slide":
                     continue  # never touch slides (defensive; scans never collide here)

@@ -173,6 +173,8 @@ class Photo(Base):
     master_missing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False,
                                                  server_default="0")
     imported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # SPEC §16.7: when the family could first see it (null = never "new").
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     caption: Mapped[str | None] = mapped_column(Text, nullable=True)               # = card_caption
     original_subject: Mapped[str | None] = mapped_column(String, nullable=True)    # = mag_subject
     date_start: Mapped[datetime | None] = mapped_column(Date, nullable=True, index=True)
@@ -245,6 +247,9 @@ class User(Base):
     theme: Mapped[str] = mapped_column(String, default="system")  # light|dark|system (per-user UI pref)
     invited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_login: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # SPEC §16.7: start of the current and previous phone visit.
+    visit_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    prev_visit_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class UsageEvent(Base):
