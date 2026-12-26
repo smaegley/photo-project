@@ -1,8 +1,126 @@
-/* The phone app's own styles; the desktop's styles.css is never loaded here. */
-body { margin: 0; font-family: system-ui, -apple-system, sans-serif; }
-
-.phone {
-  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
-           calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+/* The phone app's own styles; the desktop's styles.css is never loaded here.
+   Colours match the desktop's light and dark themes. */
+:root {
+  --bg: #ffffff;
+  --fill: #eff1f3;         /* pills, buttons */
+  --placeholder: #e6e8eb;  /* a tile with no image (yet) */
+  --border: #e6e8eb;
+  --text: #1f2328;
+  --muted: #646b76;
+  --accent: #2563eb;
+  --accent-soft: #e6eeff;
+  --menu-bg: #ffffff;
+  --menu-shadow: 0 6px 28px rgba(0, 0, 0, .2);
+  /* page margin, clear of the notch */
+  --left: calc(12px + env(safe-area-inset-left));
+  --right: calc(12px + env(safe-area-inset-right));
+  color-scheme: light;
 }
-.phone-button { min-height: 44px; padding: 0 16px; font-size: 16px; }
+[data-theme="dark"] {
+  --bg: #16181c;
+  --fill: #282d35;
+  --placeholder: #242930;
+  --border: #363c46;
+  --text: #e6e8eb;
+  --muted: #9aa1ab;
+  --accent: #82adff;
+  --accent-soft: #1f2f50;
+  --menu-bg: #262b32;
+  --menu-shadow: 0 6px 28px rgba(0, 0, 0, .6);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; border: 0; padding: 0; background: none; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- top bar ---------- */
+/* Opaque and unfiltered: a backdrop-filter here would trap the menu's fixed backdrop. */
+.phone-top {
+  position: sticky; top: 0; z-index: 10;
+  padding-top: env(safe-area-inset-top); background: var(--bg);
+}
+.phone-bar {
+  display: flex; align-items: center; gap: 6px; height: 52px;
+  padding: 0 calc(var(--right) - 8px) 0 var(--left);
+}
+.phone-title { flex: 1; min-width: 0; }
+.phone-title h1, .phone-title p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phone-title h1 { font-size: 16px; line-height: 20px; font-weight: 650; letter-spacing: -.01em; }
+.phone-title p { font-size: 12.5px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* 44px to tap, 34px to look at */
+.phone-pill { height: 44px; flex: none; }
+.phone-pill span {
+  display: flex; align-items: center; justify-content: center; height: 34px; padding: 0 12px;
+  border-radius: 17px; background: var(--fill); font-size: 14px; font-weight: 500; white-space: nowrap;
+}
+.phone-sort span { min-width: 92px; } /* same width for both labels */
+.phone-pill.on span { background: var(--accent-soft); color: var(--accent); }
+.phone-pill:active span, .phone-button:active { opacity: .6; }
+
+@media (max-width: 379px) {
+  .phone-bar { gap: 2px; }
+  .phone-pill span { padding: 0 9px; }
+  .phone-sort span { min-width: 84px; }
+}
+
+.phone-menu { position: relative; flex: none; }
+.phone-menu-button { display: grid; place-items: center; width: 44px; height: 44px; }
+.phone-menu-backdrop { position: fixed; inset: 0; }
+.phone-menu-items {
+  position: absolute; top: 46px; right: 4px; min-width: 200px; overflow: hidden;
+  border-radius: 12px; background: var(--menu-bg); box-shadow: var(--menu-shadow);
+}
+.phone-menu-items > * {
+  display: flex; align-items: center; width: 100%; height: 48px; padding: 0 16px;
+  font-size: 16px; color: var(--text); text-decoration: none;
+}
+.phone-menu-items > * + * { border-top: 1px solid var(--border); }
+.phone-menu-items > *:active { background: var(--fill); }
+.phone-menu-items > *:focus-visible { outline-offset: -2px; }
+
+/* ---------- grid ---------- */
+.phone-grid {
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+/* Delayed, so a quick answer doesn't flicker. */
+.phone-grid.stale { opacity: .45; transition: opacity .2s .25s; }
+.phone-grid h2 {
+  margin: 0; padding: 14px 12px 7px;
+  font-size: 15px; line-height: 20px; font-weight: 600;
+}
+.phone-grid section:first-child h2 { padding-top: 6px; }
+.phone-tiles {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px;
+}
+.phone-tiles + .phone-tiles { margin-top: 2px; }
+/* An off-screen block: no tiles, but the height its rows of squares would have. */
+.phone-tiles.empty {
+  padding-bottom: calc((100% - 4px) / 3 * var(--rows) + 2px * (var(--rows) - 1));
+  background: var(--placeholder);
+}
+.phone-tile { position: relative; display: block; aspect-ratio: 1; overflow: hidden; background: var(--placeholder); }
+.phone-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+button.phone-tile:active { opacity: .75; }
+.phone-tile:focus-visible { outline-width: 3px; outline-offset: -3px; }
+.phone-sentinel { height: 56px; display: grid; place-items: center; font-size: 13px; color: var(--muted); }
+
+/* ---------- messages ---------- */
+.phone-message { padding: 72px 24px; text-align: center; }
+.phone-grid .phone-message { padding: 32px 24px 0; }
+.phone-message p { margin: 0 0 16px; font-size: 17px; }
+.phone-button {
+  min-height: 44px; padding: 0 20px; border-radius: 22px;
+  background: var(--fill); font-size: 16px; font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
