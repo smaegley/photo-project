@@ -1,6 +1,7 @@
-// The phone interface. Imports only from ../api, ../shared/ and this folder, so
-// the desktop components and maplibre stay out of its bundle
-// (scripts/check-bundles.mjs enforces it).
+// The phone interface. Imports only from ../api, ../shared/ and this folder. What
+// scripts/check-bundles.mjs enforces, on every build, is narrower: no desktop component,
+// desktop stylesheet or maplibre in the chunks this file loads up front (not in anything
+// it might lazy-load), and nothing from this folder in the desktop app's.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api";
 import Chips from "./Chips";

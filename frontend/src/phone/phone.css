@@ -213,6 +213,7 @@ html:has(.phone-viewer), html:has(.phone-sheet) { overflow: hidden; }
   animation: phone-spin .8s linear infinite;
 }
 @keyframes phone-spin { to { transform: rotate(1turn); } }
+@keyframes phone-pulse { 50% { opacity: .35; } }
 
 /* ---------- bottom sheet ---------- */
 .phone-sheet-layer { position: fixed; inset: 0; z-index: 110; }
@@ -357,4 +358,6 @@ html:has(.phone-viewer), html:has(.phone-sheet) { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
+  /* A spinner that stands still looks stuck: an even ring that slowly fades instead. */
+  .phone-spinner { border-color: #fff; animation: phone-pulse 2s ease-in-out infinite !important; }
 }
