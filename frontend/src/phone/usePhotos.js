@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 
 const PAGE_SIZE = 120;
-const NOTHING = { photos: [], total: 0, counts: { people: [], events: [], places: [] } };
+const NOTHING = { photos: [], total: 0, counts: null };
 
 // Pages shift if photos are published while someone scrolls, so the next page can
 // repeat photos already on screen.
@@ -14,7 +14,8 @@ export function appendPage(photos, next) {
 }
 
 // `filters` must keep its identity between renders; a new object refetches.
-// `stale` is true while the photos on hand still belong to the previous filters.
+// `counts` is { people, events, places } for the whole result, each [{ key, count }], or
+// null while unknown. `stale` is true while the photos on hand still belong to the previous filters.
 export function usePhotos(filters) {
   const [result, setResult] = useState({ ...NOTHING, filters: null });
   const [loading, setLoading] = useState(true);
@@ -43,7 +44,10 @@ export function usePhotos(filters) {
         filters,
         photos: page === 1 ? r.photos : appendPage(prev.photos, r.photos),
         total: r.total,
-        counts: { people: r.people_counts, events: r.event_counts, places: r.place_counts },
+        // Only page 1 carries the counts.
+        counts: page === 1
+          ? { people: r.people_counts, events: r.event_counts, places: r.place_counts }
+          : prev.counts,
       }));
     } catch (e) {
       if (seq !== seqRef.current) return;

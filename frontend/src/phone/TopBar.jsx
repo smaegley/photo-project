@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { setUi } from "../shared/device";
 
 // `total` is null while the count isn't known.
-export default function TopBar({ total, sort, onToggleSort, activeFilters }) {
+export default function TopBar({ total, sort, onToggleSort, activeFilters, onFilter }) {
   const newest = sort === "desc";
   return (
     <div className="phone-bar">
@@ -16,8 +16,7 @@ export default function TopBar({ total, sort, onToggleSort, activeFilters }) {
               aria-label={newest ? "Newest first. Show oldest first" : "Oldest first. Show newest first"}>
         <span>{newest ? "↓ Newest" : "↑ Oldest"}</span>
       </button>
-      {/* The filter sheet is not built yet; this button does nothing until it is. */}
-      <button className={`phone-pill ${activeFilters ? "on" : ""}`}>
+      <button className={`phone-pill ${activeFilters ? "on" : ""}`} onClick={onFilter} aria-haspopup="dialog">
         <span>Filter{activeFilters > 0 && ` · ${activeFilters}`}</span>
       </button>
       <Menu />

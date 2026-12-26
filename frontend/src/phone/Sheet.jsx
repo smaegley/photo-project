@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useBackClose } from "./useBackClose";
 
 const CLOSE_MS = 220; // also in phone.css
 
 // A panel that slides up from the bottom over a dimmed page. Closes by dragging it
 // down, tapping outside, Escape, or the phone's back button (it calls useBackClose
-// itself). `height` is any CSS height; without it the sheet fits its content.
-export default function Sheet({ open, onClose, children, height, label }) {
+// itself). `height` is any CSS height; without it the sheet fits its content. `header` and
+// `footer` stay put while the children scroll; a new `scrollKey` scrolls those to the top.
+export default function Sheet({ open, onClose, children, height, label, header, footer, scrollKey }) {
   const [present, setPresent] = useState(open); // stays true while sliding away
   const panelRef = useRef(null);
   const bodyRef = useRef(null);
+  const keyboardArea = useKeyboardArea(present);
   if (open && !present) setPresent(true);
 
   useBackClose(open, onClose);
@@ -83,15 +85,48 @@ export default function Sheet({ open, onClose, children, height, label }) {
     };
   }, [open, present, onClose]);
 
+  useLayoutEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [scrollKey]);
+
   if (!present) return null;
   return (
-    <div className={`phone-sheet-layer ${open ? "" : "closing"}`}>
+    <div className={`phone-sheet-layer ${open ? "" : "closing"} ${keyboardArea ? "keyboard" : ""}`}
+         style={keyboardArea}>
       <div className="phone-sheet-backdrop" onClick={onClose} />
       <div className="phone-sheet" ref={panelRef} style={{ height }} tabIndex={-1}
            role="dialog" aria-modal="true" aria-label={label}>
         <div className="phone-sheet-grab" />
+        {header}
         <div className="phone-sheet-body" ref={bodyRef}>{children}</div>
+        {footer && <div className="phone-sheet-foot">{footer}</div>}
       </div>
     </div>
   );
+}
+
+// Where the page still shows while the on-screen keyboard is up, as { top, height };
+// null without a keyboard. The keyboard covers fixed elements instead of resizing them,
+// and iOS may also shift the page to bring the focused box into view.
+function useKeyboardArea(active) {
+  const [area, setArea] = useState(null);
+
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!active || !vv) return;
+    const measure = () => {
+      const covered = document.documentElement.clientHeight - vv.height;
+      const keyboard = covered > 120 && vv.scale < 1.05; // not a toolbar, not a pinch-zoom
+      setArea(keyboard ? { top: vv.offsetTop, height: vv.height } : null);
+    };
+    measure();
+    vv.addEventListener("resize", measure);
+    vv.addEventListener("scroll", measure);
+    return () => {
+      vv.removeEventListener("resize", measure);
+      vv.removeEventListener("scroll", measure);
+    };
+  }, [active]);
+
+  return area;
 }

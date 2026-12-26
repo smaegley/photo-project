@@ -3,11 +3,14 @@
 // (scripts/check-bundles.mjs enforces it).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api";
+import Chips from "./Chips";
+import FilterSheet from "./FilterSheet";
 import Grid, { revealTile } from "./Grid";
 import TopBar from "./TopBar";
 import { useBackClose } from "./useBackClose";
 import { usePhotos } from "./usePhotos";
 import Viewer from "./Viewer";
+import { toDates } from "./years";
 import "./phone.css";
 
 const SORT_KEY = "phoneSort"; // localStorage: "asc" | "desc"
@@ -15,6 +18,7 @@ const NO_FILTERS = {
   people: [], events: [], places: [], dateStart: null, dateEnd: null, publishedAfter: null,
 };
 
+const nameKey = (kind, id) => `${kind}:${id}`;
 const countActive = (f) =>
   f.people.length + f.events.length + f.places.length + (f.dateStart || f.dateEnd ? 1 : 0);
 
@@ -24,7 +28,9 @@ export default function PhoneApp() {
     sort: localStorage.getItem(SORT_KEY) === "asc" ? "asc" : "desc",
   }));
   const [openIndex, setOpenIndex] = useState(null); // the photo open in the viewer
-  const { photos, total, loading, error, stale, loadMore } = usePhotos(filters);
+  const [filtering, setFiltering] = useState(false); // the filter sheet is open
+  const [names, setNames] = useState({}); // of everything filtered by so far, by nameKey
+  const { photos, total, counts, loading, error, stale, loadMore } = usePhotos(filters);
   const topRef = useRef(null);
 
   useTheme();
@@ -36,6 +42,18 @@ export default function PhoneApp() {
     setFilters({ ...filters, sort });
   };
   const clearFilters = () => setFilters({ ...NO_FILTERS, sort: filters.sort });
+
+  const rememberName = (kind, id, name) => setNames((prev) => ({ ...prev, [nameKey(kind, id)]: name }));
+  // `name` is needed only when adding.
+  const toggleFilter = (kind, id, name) => {
+    if (name) rememberName(kind, id, name);
+    setFilters((prev) => ({
+      ...prev,
+      [kind]: prev[kind].includes(id) ? prev[kind].filter((x) => x !== id) : [...prev[kind], id],
+    }));
+  };
+  const setYears = (years) => setFilters((prev) => ({ ...prev, ...toDates(years) }));
+  const closeFilter = useCallback(() => setFiltering(false), []);
 
   // A new result starts at its top, once it has replaced the old one.
   useLayoutEffect(() => {
@@ -64,22 +82,31 @@ export default function PhoneApp() {
   useBackClose(openIndex !== null, closeViewer);
 
   // A name tapped in the info sheet becomes the only filter.
-  const filterOnly = ({ kind, id }) => {
+  const filterOnly = ({ kind, id, label }) => {
+    rememberName(kind, id, label);
     setFilters({ ...NO_FILTERS, sort: filters.sort, [kind]: [id] });
     setOpenIndex(null);
   };
 
+  const activeFilters = countActive(filters);
   const totalKnown = photos.length > 0 || (!loading && !error);
   return (
     <>
       <header className="phone-top" ref={topRef}>
         <TopBar total={totalKnown ? total : null} sort={filters.sort}
-                onToggleSort={toggleSort} activeFilters={countActive(filters)} />
+                onToggleSort={toggleSort} activeFilters={activeFilters} onFilter={() => setFiltering(true)} />
+        {activeFilters > 0 && (
+          <Chips filters={filters} nameOf={(kind, id) => names[nameKey(kind, id)]}
+                 onToggle={toggleFilter} onYears={setYears} onClear={clearFilters} />
+        )}
       </header>
       <main>
         <Grid photos={photos} total={total} loading={loading} error={error} stale={stale}
               onOpen={onOpen} onLoadMore={loadMore} onClearFilters={clearFilters} />
       </main>
+      <FilterSheet open={filtering} onClose={closeFilter} filters={filters}
+                   counts={counts} total={counts && total} busy={stale}
+                   onToggle={toggleFilter} onYears={setYears} />
       {openIndex !== null && photos[openIndex] && (
         <Viewer photos={photos} total={total} index={openIndex} onIndex={setOpenIndex}
                 onClose={closeViewer} onLoadMore={loadMore} onFilter={filterOnly} />
