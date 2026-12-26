@@ -4,182 +4,115 @@
 occasionally to triage a **prod issue**, a **bug**, or an **enhancement** — this file
 should tell you where to look and what's already known, so you don't re-derive it.
 
-**This file is a pointer, not a copy.** Design → `SPEC.md`. Environments/run →
-`README.md`. Deploy/runbook → `infra/DEPLOY.md`. Restore → `infra/RESTORE.md`.
-What lives *only* here: current deployment state, known-and-accepted issues, and the
-gotchas that burn time.
+**This file is a pointer, not a copy.** Design and build history → `SPEC.md`.
+Environments/run → `README.md`. Deploy/runbook → `infra/DEPLOY.md`. Restore →
+`infra/RESTORE.md`. What lives *only* here: current deployment state,
+known-and-accepted issues, and the gotchas that burn time.
 
-**Last reviewed:** 2026-11-13 (§15 slice 1 deployed; see Current state). Previously 2026-08-04 (release prep: face tooling + person merge committed;
-people/tag sync export staged; ops runbook at
-`/mnt/photos/photo-project/handoff/DEV-2026-08-04-release-and-people-sync.md`).
+**Last reviewed:** 2026-12-26 (stale sections removed; prod state checked with
+`devread`). Deploy-by-deploy history is in SPEC §10–§15 and `git log`, not here.
 
 ---
 
 ## 30-second orientation
 
-Private family archive: 1,140 digitized 35mm slides (1962–1976), shot and
-hand-captioned by Steve's father Wendel. Browse by people/place/date/event + map +
-timeline, with an admin curation layer. **Phase 1 is complete, frozen, and live.**
-This is *not* a greenfield project — it's a maintenance-mode app.
+Private family photo archive, 1940s–2020s, in one interleaved timeline: Wendel's
+1,140 hand-captioned 35mm slides (1962–1976), FastFoto scans of prints, and digital
+photos whose masters live in Backblaze B2. Browse by people/place/date/event + map,
+with an admin curation layer. **Live and in family use since 2026-08-05.** New phone
+photos reach prod by themselves every night and wait in an admin-only Inbox.
 
 - **Prod:** https://photos.maegley.org — LXC 209 (`10.0.1.178`), Docker Compose
-  (`api` + `caddy`) behind a Cloudflare Tunnel + Cloudflare Access.
+  (`api` + `caddy`, plus an `ingest` image for batch jobs) behind a Cloudflare
+  Tunnel + Cloudflare Access.
 - **Dev:** VM 201 (`10.0.1.121`), this repo, no Cloudflare, dev-bypass auth.
-- **Source of truth for data:** prod's `/opt/photo-project/data/photos.db`.
+  **Dev is for code only** (Steve, 2026-11-13) — no ingest or enrichment cycles here.
+- **Source of truth for data:** prod's `/opt/photo-project/data/photos.db`, including
+  people tags and the face index.
 - **Stack:** FastAPI + SQLite + Alembic / React + Vite + MapLibre.
 
 ---
 
 ## Current state
 
+Check prod before claiming anything about it — it is one command, and this table is
+only as good as its last update:
+
+```bash
+ssh devread@10.0.1.178 state      # also: status, log, units, journal, snapshots, help
+```
+
 | | |
 |---|---|
-| Repo HEAD (dev) | in sync with origin (docs may run ahead of prod by doc-only commits) |
-| Deployed to prod | **`e852989`** — 2026-11-15 UTC (verified by `devread state`): §15 slices 1–8. Migration head `e7f8a9b0c1d2`. Rollback: snapshot `photos-20261114-162003`, images `rollback-ec419c3`. First of the day was `b4b5b9b`: §15 slice 1 (photo visibility + cull tool, migration `a3b4c5d6e7f8`); verified by `devread state`, 6,944 photos all `published`, leak check passed on prod (`OPS-2026-11-13-03`). Rollback: snapshot `photos-20261113-174015.db.gz`, images tagged `rollback-7dd7a72`. Before that: `7dd7a72` — 2026-08-05: the whole 2026-08 release (face tooling, person merge, Spouse fix, rotation override, migration `f2a3b4c5d6e7`) **plus the full data import** — verified exact match: 10,875 tags · 10,546 regions · 127 people · 13 rotations · 6,590 photos. See `OPS-2026-08-05-release-and-people-sync-done.md`. |
-| ⚠ PROD IS AUTHORITATIVE | Steve is finishing the rotation sweep **on prod**. Prod is now ahead of dev for rotations/boxes (and everything else). **Never run `tags_io --import` on prod from the old dev export.** Next dev enrichment cycle: `load-prod-snapshot.sh` first, rebuild the dev-only face index, then export. |
-| **§15 direct-to-prod ingest** | Designed + probed 2026-11-13 (SPEC §15). **Slice 1 (visibility + cull) LIVE ON PROD 2026-11-13**: migration `a3b4c5d6e7f8`, `queries.visible()`, Cull in the admin bar + lightbox, Manage ▾ → Culled photos. Run `cd backend && ../.venv/bin/python -m tests.check_visibility` after touching any photo-returning route. **Slice 2 LIVE ON PROD 2026-11-13 (`26e13cc`)**: LXC 209 is 6 GB / 4 cores; ingest image built; prod has its own face index (15,584 faces, 575 pending suggestions, 3,326 clusters; tags 10,875 / people 127 unchanged) — `OPS-2026-11-13-10`. **Review faces now works on prod.** ⚠ The first attempt took the site down for ~8 min: `detect_faces` held SQLite's write lock for minutes. Fixed in `26e13cc`; **any new batch job must pass `tests/check_write_contention.py`** (short write transactions AND a pause between them — the lock is not fair). Also live: Caddy cache fix `e40f538` (blank page after deploys). **Slice 3 LIVE ON PROD 2026-11-13 (`d133297`, `OPS-2026-11-13-13`)**: ingest core `app/ingest.py`, migration `b4c5d6e7f8a9`, Inbox screen + badge. First real ingest run by hand by ops: 450 photos staged as pending (Steve has started publishing from the Inbox), 1 known file error, 17 min, 0 lock errors. **Ingest only runs when ops starts it — no timer until slice 8.** Photo counts on prod now move daily; do not quote a total without checking. Also live: `8e3b6cf` numpy in the api image (`tests/check_api_image.py` must pass inside the api image). Dev holds 60 pending test photos from a `--limit 60` development run (dev only; prod will ingest for itself). **Slice 4 LIVE ON PROD 2026-11-14 (`0cf7e86`, `OPS-2026-11-14-01`)**: outings + triage `app/outings.py`, Inbox / Not selected / Missing from B2 tabs, rescue, outing event naming, reconcile `app/reconcile.py` (migration `c5d6e7f8a9b0`). **Reconcile is in `INGEST_RECONCILE=report` mode on prod — it lists, changes nothing — until a few nights' reports are clean; then DEV sends ops an `apply` request.** The untracked compose override on prod is retired. **Slice 5 (junk score `app/junk.py`, Likely junk tab, migration `d6e7f8a9b0c1`) LIVE ON PROD 2026-11-14 (`d90bcd5`, `OPS-2026-11-14-03`). `check_inbox` failed 6 reconcile checks on prod — a test-fixture fault, fixed in `3dbe651` (`OPS-2026-11-14-04`). Slice 6 (near-duplicate stacks `app/stacks.py`, migration `e7f8a9b0c1d2`) LIVE ON PROD 2026-11-14 (`ec419c3`, `OPS-2026-11-14-05`): 116 pending photos in 49 stacks, largest 6; `check_inbox` now passes on prod's data, so ops' blocker on `INGEST_RECONCILE=apply` is lifted — still only on DEV's explicit request with Steve's go.** Run `tests/check_inbox.py` after touching outings, the inbox routes or reconcile. Dev now holds the full 450-photo test batch (dev only). **Slice 7 (auto-tag strong matches `app/autotag.py`, `source='auto-face'`, pet marker in Manage people, auto-tagged audit) LIVE ON PROD 2026-11-14 (`932340a`, `OPS-2026-11-14-06`): Arya marked as a pet first, then 176 auto tags across 10 people, 2 pet matches skipped, 3 left for review.** **Slice 8 LIVE ON PROD 2026-11-15 UTC (`e852989`, `OPS-2026-11-15-01`)**: `photo-ingest.timer` runs the ingest at 07:30 America/Denver; `infra/job-status.sh` publishes retained status for ingest and backup to MQTT; Home Assistant sends a Telegram on an ingest failure and at 09:00 Mountain if either job has not reported in 26 h; snapshot KEEP 28. **All 8 slices of §15 are live.** To see last night's run: `ssh devread@10.0.1.178 "journal ingest 400" | grep -E "INGEST_RESULT|reconcile"` (`OPS-2026-11-15-02`). **Dev is code-only from here on** — no new ingest/enrichment cycles on dev. |
-| Dev-only face reviews | **Not carried to prod — Steve's ruling, 2026-11-13, no exception (SPEC §15.2 decision 19a).** Dev holds 369 tags / 3 people / rejections from an August review that prod never received; Steve re-reviews on prod. Do not propose a transfer. Dev is knowingly out of sync. |
-| ⚠ Time zones | Proxmox host = America/Denver, **LXC 209 = UTC**. vzdump is 02:00 Mountain; the "03:30" DB snapshot is 03:30 **UTC** (20:30 Mountain the evening before). Write timers with an explicit zone. |
-| Dev-only leftovers | §14 embeddings/suggestions/clusters (by design, §14.8a — rebuilt per cycle, not synced) |
-| Removed photo | `Photo Album/2004/December/2004-12-12-006.JPG` was corrupt at the source (LR). **⚠ Correction 2026-11-13 (ops, verified by listing): it is NOT gone from B2** — the original key is still there and a byte-identical copy was uploaded 2026-08-06 at `Photo Album/2004/2004-12/2004-12-12/2004-12-12-006.JPG`. Steve to fix or delete at the source. Earlier note said: Steve deleted it from B2 2026-08-05; prod row removal is with ops (`DEV-2026-08-05-remove-corrupt-photo-row.md`). **Prod count becomes 6,589**; dev says 6,590 until its next snapshot refresh |
-| — includes (2026-07-24) | **§12 Scanned Photos LIVE** (770 scans) + §10.15/§10.16 backlog + lightbox/Places fixes; migration `a7b8c9d0e1f2`; FilterRail "Friends & others" for linked viewers; Manage-People modal Save no longer clips |
-| Last deploy before that | `d0d8ade` — 2026-07-14, §10.15 + §10.16 |
+| Deployed to prod | **`e852989`** — 2026-11-15 UTC: all 8 slices of §15. Migration head `e7f8a9b0c1d2`. Prod, `origin/main` and dev had the same code on 2026-12-26; doc-only commits may run ahead of prod. Rollback point of that deploy: snapshot `photos-20261114-162003` (pruned locally, B2 keeps 90 days) and images tagged `rollback-ec419c3`. |
+| Library size | 7,611 photos at the 2026-12-26 03:30 UTC backup (1,140 slides, the rest scans and digital). **It moves daily — do not quote a total without checking.** |
+| Nightly ingest | `photo-ingest.timer`, 07:30 America/Denver. Lists B2, stages new photos as `pending`, runs faces, matching, auto-tag, outings, junk score, near-duplicate stacks. Last run: `ssh devread@10.0.1.178 "journal ingest 400" \| grep -E "INGEST_RESULT\|reconcile"`. |
+| Reconcile | **Still `INGEST_RECONCILE=report` on prod** — it lists moved/deleted/replaced B2 photos and changes nothing. Switching to `apply` is a DEV request to ops and needs Steve's go. Reports for 2026-12-21…26 were all zeros. |
+| Backups | `photo-backup.timer`, 03:30 **UTC**: verified snapshot (28 kept locally) pushed to B2 (90 days) with a round-trip check. Home Assistant sends a Telegram when ingest fails and at 09:00 Mountain if either job has not reported in 26 h. Whole-LXC vzdump 02:00 Mountain to the NAS. Details: `infra/RESTORE.md`. |
+| ⚠ Prod is authoritative | Steve tags, reviews faces and rotates **on prod**. **Never run `tags_io --import` or `faces_io --import` on prod** (SPEC §15.13). Those tools stay in the repo; they are out of the runbooks. |
+| Dev database | A stale copy from 2026-11-14 (7,394 photos, 338 of them pending test photos). It also holds 369 tags / 3 people from an August face review that prod never received — **not carried over, Steve's ruling, no exception (SPEC §15.2 decision 19a); do not propose a transfer.** To refresh: ask ops to drop a snapshot in `data/incoming/`, then `scripts/load-prod-snapshot.sh`. A prod snapshot now includes the face index, so the old preserve/restore ritual is gone. |
+| ⚠ Time zones | Proxmox host = America/Denver, **LXC 209 = UTC**. Write timers with an explicit zone. |
+| Corrupt master | `Photo Album/2004/December/2004-12-12-006.JPG` is corrupt at the source (Lightroom). It is still in B2 under two keys (ops, 2026-11-13). Steve to fix or delete at the source. |
 
-> **✅ SCANNED PHOTOS DEPLOYED & VERIFIED ON PROD (2026-07-24).** The whole §12 build
-> plus Steve's **770 real FastFoto scans** (1940s–2000s) are live: All Photos mixed
-> timeline, Scanned Photos tab, 78 scan people (incl. pets Abby/Toby/Floyd/Muffy),
-> back-of-photo scans. This single deploy also cleared the §10.15/§10.16 backlog and
-> the 4 held lightbox/Places-rail fixes, and applied migration `a7b8c9d0e1f2`.
->
-> **People/events came from the Lightroom catalog, not file XMP** (§12.13): file
-> export silently drops keywords whose `includeOnExport=0` (18-yr-old person keywords
-> had it off — 113 photos exported empty). `read_lrcat.py` → sidecar `lr_people.csv`;
-> `import_photos --people-csv`; `seed_people.py`. The `.lrcat` stayed on the Mac.
->
-> **Re-scans / new batches later:** repeat the §12.13 path — Steve exports + tags in
-> LR → `read_lrcat` (Lightroom closed) regenerates the two CSVs → review
-> `people_seed.csv` → `seed_people` → `import_photos --people-csv` → `prewarm`. All
-> idempotent + additive; **never** `import_data.py`.
->
-> **Dev leftovers:** the 806 sorted files under `/mnt/photos/library/photos/`, the
-> seeded scan people, the 933 MB `Lightroom Database-v13-3.lrcat` in
-> `/mnt/photos/lrcat-drop/`, and a dev backend on :8077. (The 8 probe photo rows and
-> `deirdre_carlile` were **deleted 2026-08-05** — dev's photo set now matches prod's
-> 6,590 exactly; backup in `data/backups/photos-20260805-160833.db.gz`.)
+### What is live, by SPEC section
 
-> **✅ §13 DIGITAL PHOTOS — SHIPPED TO PROD (2026-07-27).** All six slices built and
-> deployed. Prod holds **6,590 photos** (1,140 slides + 770 scans + **4,680 digital**),
-> spanning 1999–2026. Digital masters live in **Backblaze B2**; the app serves locally
-> cached derivatives and never touches B2 while browsing. Four view tabs
-> (All / Slide / Scanned / Digital). Full design + build log: **SPEC §13**.
->
-> **🔨 §14 FACE MATCHING — BUILT AND IN USE, DEV ONLY.** Design + probes in SPEC §14.
-> 14,245 faces detected across 6,598 photos; **10,280 enrolled regions**; review complete
-> (1,029 suggestions accepted / 48 rejected, 81 groups named, 380 ignored) and Steve is
-> now auditing mis-tags. UI: **⚙ Admin → Manage ▾ → Review faces…** — five tabs
-> (Suggestions · Unknown faces · Check accepted · Missing thumbnails).
->
-> **The hand-off to prod EXISTS: `app/tags_io.py`.** `--export` on dev → 0.21 MB file →
-> `--import [--prune]` on prod. Verified against a prod-shaped DB to exact parity. Review
-> work is a one-time cost, not per-environment. **Nothing has been shipped to prod yet.**
->
-> Key decisions — don't re-litigate:
-> - **Enrichment runs on dev and EXPORTS to prod** (§14.8a). Export keys on
->   **`source_file`**, never `photo.id` — row ids differ per database.
-> - **Match threshold 0.45** (P-F3, measured). Below it → unknown-face clusters.
-> - **Suggest, never auto-apply.** ~4.6% of strangers still clear 0.45.
-> - **Pets are detected but not separable** — all dogs look alike to ArcFace; split by hand.
-> - **Face size is the origin-independent audit signal.** Many mis-tags came straight
->   from the Lightroom catalog and have no confidence score at all.
->
-> **⚠ A dev DB refresh (`scripts/load-prod-snapshot.sh`) destroys the §14 work** — 14,245
-> faces is ~82 min of CPU to rebuild, plus `import_faces` (~1 min) and `import_digital`
-> (~4 min). Build/keep the export path before refreshing dev.
->
-> **Open, non-blocking:** 26 unnamed GPS locations (Steve naming them on prod);
-> `import_digital` HEADs all 4,704 keys every run (fix before the weekly sync becomes
-> routine); derivative-cache split off the backed-up library mount (~4.5 GB, deferred to
-> the §14 deploy).
+| SPEC | What | Live since |
+|---|---|---|
+| §1–§10 | Slides: gallery, facets, map, lightbox, Rolls, admin/curation, undo, roles | 2026-07 |
+| §12 | Scanned prints (`origin=scan`), backs, family vs "Friends & others" | 2026-07-24 |
+| §13 | B2-backed digital photos (`origin=digital`), cached derivatives | 2026-07-27 |
+| §14 | Face detection, matching, Review faces, person merge, rotation override | 2026-08-05 (data), 2026-11-13 (index built on prod) |
+| §15 | Direct-to-prod ingest: visibility + cull, Inbox, outings, junk, stacks, auto-tag, nightly timer + alerts | 2026-11-13 … 11-15 |
 
-Re-confirm prod's actual HEAD any time it matters — it's one command, and this table
-is only as good as its last update:
+### Checks to run after touching these areas
 
-```bash
-ssh -i ~/.ssh/proxmox_lxc root@10.0.1.178 'cd /opt/photo-project && git rev-parse --short HEAD'
-```
+From `backend/`, with `../.venv/bin/python -m`:
 
-### Scanned-photos rollout — Ops-agent runbook (2026-07-24)
+- `tests.check_visibility` — any route that returns photos or images. A pending or
+  culled photo must not reach a viewer by any route.
+- `tests.check_write_contention` — **any batch job.** A job that held SQLite's write
+  lock for minutes took prod down for ~8 minutes on 2026-11-13. Short write
+  transactions *and* a pause between them; the lock is not fair.
+- `tests.check_inbox` — outings, the inbox routes, reconcile.
+- `tests.check_api_image` — inside the api image, after a dependency change.
 
-Everything on the **dev** side (VM 201) is staged and verified: the 806 files are
-sorted into decade folders under `/mnt/photos/library/photos/`, the two CSVs are in
-`/home/aiuser/projects/photo-project/data/review/`, and the code is on `origin/main`.
-**These steps run on prod (LXC 209) and need prod access — they are the Ops agent's.**
-Every step is additive/non-destructive; **never** run `import_data.py`.
+### Decisions already made — don't re-litigate
 
-1. **Deploy the code** (also finally ships all held §12 + the 4 lightbox + Places-rail
-   fixes; runs migration `a7b8c9d0e1f2` — adds columns + backfills slides
-   `sort_date`/`is_family=1`; additive):
-   ```bash
-   cd /opt/photo-project && git pull
-   DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker compose up -d --build   # OOM-watch (box is 4 GB / 2 cores per ops 2026-11-13)
-   ```
-2. **Copy the image files** dev → prod (decade folders; `data/` is gitignored so files
-   travel out-of-band, NOT via git):
-   ```bash
-   rsync -a --info=progress2 aiuser@10.0.1.121:/mnt/photos/library/photos/ \
-         /mnt/photos/library/photos/            # expect 770 fronts + 36 backs
-   ```
-3. **Copy the two CSVs** dev → prod (also gitignored):
-   ```bash
-   rsync -a aiuser@10.0.1.121:/home/aiuser/projects/photo-project/data/review/{lr_people.csv,people_seed.csv} \
-         /opt/photo-project/data/review/
-   ```
-4. **Seed the ~58 new people** (idempotent; creates person+alias rows, syncs
-   is_family/notes; the reviewed CSV marks 40 family / 34 friends / 4 pets):
-   ```bash
-   docker compose exec api python -m app.seed_people --dry-run   # expect created ~58, refused 0
-   docker compose exec api python -m app.seed_people
-   ```
-5. **Import the scans** using the **Lightroom-catalog sidecar** (people/events come
-   from `lr_people.csv`, NOT the files — file XMP silently drops
-   `includeOnExport=0` tags):
-   ```bash
-   docker compose exec api python -m app.import_photos --dry-run --people-csv lr_people.csv
-   # expect: 770 new, ~1222 people tags, 0 unresolved, 36 backs, 2 unmatched kw (Steve's/Karen's Wedding — ignore)
-   docker compose exec api python -m app.import_photos --people-csv lr_people.csv
-   ```
-6. **Prewarm** thumbnails + display derivatives:
-   ```bash
-   docker compose exec api python -m app.prewarm
-   ```
+- **New digital photos ingest on prod, not dev** (§15, reverses §14.8a). Retired for
+  new photos: `read_lrcat --digital`, `digital_sidecar.csv`, `import_digital`, and
+  `--prune` above all — with no sidecar a prune reads "everything is unselected".
+- **People are tagged in the app, not Lightroom.** Lightroom stays the photo/B2
+  pipeline.
+- **Face match threshold 0.45; auto-tag only at 0.65 and above, never pets.** Below
+  0.65 it is a suggestion for Steve. Auto tags carry `source='auto-face'` and are
+  listable and reversible as a set.
+- **Pets are detected but not separable** — all dogs look alike to ArcFace. A person
+  marked as a pet is skipped by auto-tag.
+- **Cull is a reversible hide**, remembered so ingest never brings the photo back.
+  Nothing is deleted from B2 or the library.
+- **Export/import keys on `source_file`, never `photo.id`** — row ids differ per
+  database.
+- **Lightroom file export drops keywords with `includeOnExport=0`** (§12.13). Read
+  people from the catalog, not file XMP, if that path is ever used again.
 
-**Verify:** All Photos shows the mixed 1940s–2000s timeline; Scanned Photos tab has
-770; People filter → "Friends & others" shows the pets incl. **Abby (32) / Toby (46)**.
-Dev counts to match: 770 scan photos, `abby`/`toby`/`floyd`/`muffy` persons with
-`notes='pet'`.
+### How new photos arrive
 
-**§10.16 is deployed but not yet behaviourally confirmed.** The fix only shows itself
-on a *cold* visit after >15 minutes away — a warm gallery never reproduced the bug in
-the first place, so "it looks fine" right after a deploy proves nothing. The real
-signal is this going quiet across a cold visit:
+- **Digital:** Steve syncs to B2; the nightly ingest stages them in the Inbox; Steve
+  publishes or culls there. No DEV or ops step.
+- **Scans:** a Lightroom Publish Service writes onto dev's
+  `/mnt/photos/library/photos/<decade>/` over SMB. DEV verifies the batch; ops runs
+  the rsync / `import_photos` / `prewarm` runbook in
+  `/mnt/photos/photo-project/handoff/DEV-2026-08-06-scan-batch-pipeline.md`. Additive
+  and idempotent. **Never** `import_data.py`.
 
-```bash
-docker compose logs --tail=200 api | grep -i 'QueuePool\|TimeoutError'   # expect nothing
-```
+### Never confirmed — don't assume either way
 
-Also confirm `last_login` still advances on page loads (it moved from the tiles to the
-`/api/photos` call in §10.16). If it has stopped moving, the `touch=False` split is
-wrong. Check via **⚙ Admin → Manage users**, or:
-
-```bash
-docker compose exec api python -c "
-from app.database import SessionLocal; from app import models as m
-print([(u.email, str(u.last_login)) for u in SessionLocal().query(m.User).all()])"
-```
-
-Unrelated but easy to miss: `scripts/apply-notes-patch-20260707.py` (Ryan's 3 caption
-+ 440 notes OCR corrections) is a **separate idempotent data patch** that no deploy
-applies; it supports `--dry-run`.
+- **§10.16 pool fix:** deployed 2026-07-14, never checked on a cold visit. The signal
+  is `QueuePool` / `TimeoutError` staying out of the api log (an ops command).
+- **`scripts/apply-notes-patch-20260707.py`** (Ryan's 3 caption + 440 notes OCR
+  corrections): a separate idempotent data patch that no deploy applies. No record
+  here that it ran on prod. It supports `--dry-run`.
+- **26 unnamed GPS locations** Steve was naming on prod (as of 2026-07).
 
 ---
 
@@ -187,9 +120,11 @@ applies; it supports `--dry-run`.
 
 ### "Prod is down / behaving oddly"
 Work outside-in; the layers are independent and each has a distinct failure signature.
+**DEV has no shell on prod.** Start with `ssh devread@10.0.1.178 units` and
+`journal`; the commands below run as root on LXC 209 and are ops' (or Steve's) — send
+ops a handoff request rather than inferring the answer.
 
 ```bash
-ssh -i ~/.ssh/proxmox_lxc root@10.0.1.178
 systemctl status cloudflared          # tunnel up? edge 502 = tunnel/ingress
 docker compose ps                     # in /opt/photo-project — api + caddy running?
 docker compose logs --tail=50 api     # app errors, migration failures
@@ -209,23 +144,28 @@ Reading the signals:
 
 ### "Bug in the app"
 1. Reproduce on **dev** (VM 201), never prod. Prod's DB is the source of truth.
-2. Need real data? `scripts/load-prod-snapshot.sh` — one-directional, integrity-checked,
-   handles WAL cleanup. It is the *good* path; use it rather than improvising a copy.
+2. Need real data? Ask ops to drop a prod snapshot in `data/incoming/`, then
+   `scripts/load-prod-snapshot.sh` — one-directional, integrity-checked, handles WAL
+   cleanup. It is the *good* path; use it rather than improvising a copy.
 3. `SPEC.md` §10 is the build log and is current where it refines §§1–9 — check it
    before assuming the frozen §§1–9 design describes today's behavior.
 
 ### "Enhancement"
-- Open/deferred items: `SPEC.md` §10.7. Phase 2 (non-slide ingest) is designed in
-  §11; **Phase 2a "Scanned Photos" (origin=scan) is BUILT & VERIFIED ON DEV**
-  (2026-07-17, migration `a7b8c9d0e1f2`, §12.12) — only the **prod rollout (slice 7)**
-  remains. Scan importer: `docker compose exec api python -m app.import_photos
-  [--dry-run]` then `python -m app.prewarm`; non-destructive, reviews to
-  `./data/review/*.csv`. **Dev carries sample scan rows + a `deirdre_carlile`
-  test person** from verification (harmless; cleared on the next prod-snapshot
-  refresh). Dev DB backed up to `/tmp/photos.db.pre-scan-bak` before the migration.
-- Ship path: dev → commit → push → on LXC 209
-  `git pull && DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker compose up -d --build`
-  (migrations auto-run on `api` start). Full runbook: `infra/DEPLOY.md`.
+- Build and verify on **dev**, commit, push. **Pushing does not deploy** — send ops a
+  deploy request in the handoff folder; ops runs `git pull` + the compose rebuild on
+  LXC 209 (migrations auto-run on `api` start). Runbook: `infra/DEPLOY.md`.
+- Spec first: add a section to `SPEC.md` and build in slices, as §12–§15 did.
+- Open items:
+  - §15 not built: removing a wrong tag chip directly in the Inbox (§15.8); "fewest
+    closed eyes" when picking the best of a stack (sharpness alone today).
+  - §15 out of scope so far: backfilling the ~60k older digital photos (move the
+    cutover date back a year at a time), video, RAW-only decoding, a "check now" button.
+  - Faces: Layman/Leyman duplicate people still to merge (tool is built; ask before
+    merging `paxton_leyman`, `brent_leyman`, `mallory_layman`); boxed tags that match
+    no detection; `FaceQueueAdmin.jsx` is over 1,000 lines and has caused regressions.
+  - Places: a "snap to nearest known place" button for photos with GPS but no place.
+    Importers never auto-create places (§3.4, §13.9) — propose, let Steve confirm.
+  - Minor: wider view of Dad's roll card in the lightbox (§10.7).
 
 ---
 
@@ -253,9 +193,8 @@ problem being triaged, or if Steve asks.
    *that*, and exits non-zero (failing the systemd unit) rather than keeping a bad file.
    Snapshots are also staged as `.partial` and `mv`'d into place only after passing —
    so the B2 off-site sync can never copy a half-written or unverified `.gz`.
-   **⚠ FIXED IN GIT, NOT ON PROD.** Prod still runs the old script until it pulls, so
-   until then the nightly B2 round-trip check in `photo-db-offsite.sh` is the *only*
-   verification running in production.
+   **Live on prod** — the backup journal shows the `integrity ok` line from the new
+   script (checked 2026-12-26).
 
 3. ~~**`infra/RESTORE.md` doesn't remove `-wal`/`-shm`** before gunzipping over
    `photos.db`.~~ **FIXED 2026-07-27.** The runbook now removes the sidecars before
@@ -281,10 +220,11 @@ problem being triaged, or if Steve asks.
    `/usr/local/sbin/restore-drill.sh` on LXC 209. Details + timings in `infra/RESTORE.md`.
    **Still open:** the whole-container **vzdump restore is undrilled** (needs a spare
    VMID + storage on NUC2c); whole-LXC backups aren't off-site yet (container-rebuild
-   speed, not archive meaning); and alerting catches "ran and failed" but not "never ran"
-   (needs a dead-man's switch).
+   speed, not archive meaning). ~~Alerting catches "ran and failed" but not "never
+   ran"~~ **closed 2026-11-15** — Home Assistant alerts at 09:00 Mountain if ingest or
+   backup has not reported in 26 h (§15 slice 8).
 
-5. **Lower severity, all accepted:** frontend builds on the prod box (4 GB / 2 cores per ops 2026-11-13; older notes say 2 GB) during
+5. **Lower severity, all accepted:** frontend builds on the prod box (6 GB / 4 cores since 2026-11-13) during
    `docker compose up --build` (OOM risk mid-deploy); `/api/admin/geocode` can starve
    the ~40-thread pool (sync routes + 1.1s sleep + 30s timeout); `iss` not verified in
    the Access JWT (signature/`aud`/`exp` *are*, and RS256 is pinned); concurrent undos
@@ -385,9 +325,9 @@ escapes); all 27 `/api/admin/*` routes role-gated; `database.py` WAL + `busy_tim
 
 ## Maintaining this file
 
-Update the **Current state** table on every deploy, and add to **Known and accepted
-issues** whenever a review turns something up that isn't being fixed. Keep it short —
-if it grows into a second changelog it stops being read, and `SPEC.md` §10 is already
-the build log. Durable facts belong in `CLAUDE.md`; volatile state belongs here.
+Update the **Current state** table on every deploy — **replace** the old values, don't
+append to them — and add to **Known and accepted issues** whenever a review turns
+something up that isn't being fixed. Keep it short — if it grows into a second
+changelog it stops being read, and `SPEC.md` §10–§15 is already the build log. Durable facts belong in `CLAUDE.md`; volatile state belongs here.
 </content>
 </invoke>

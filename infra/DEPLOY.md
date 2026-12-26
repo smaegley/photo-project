@@ -20,7 +20,7 @@ Production runs as two containers via Docker Compose behind Cloudflare Access at
 | Deploy dir             | `/opt/photo-project` |
 | Domain                 | `photos.maegley.org` |
 
-**Specs:** 2 vCPU, 4 GB RAM (verified by ops 2026-11-13; was documented as 2 GB), 16 GB root disk + 50 GB mp disk at
+**Specs:** 4 vCPU, 6 GB RAM (resized by ops 2026-11-13 for the ingest image, `OPS-2026-11-13-10`; was 2 vCPU / 4 GB), 16 GB root disk + 50 GB mp disk at
 `/mnt/photos/library`. The app itself is light (SQLite + a small FastAPI), but the
 **image build is the heavy part** — the Node/Vite frontend build plus Docker layers
 (python-slim, node, caddy) want headroom. The image library is on its own disk and

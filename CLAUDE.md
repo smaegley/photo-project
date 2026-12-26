@@ -1,59 +1,41 @@
-# Family Slide Archive — "Maegley Photo Album"
+# Maegley Photo Album — family photo archive
 
-A private family archive of **1,140 digitized 35mm slides** (1962–1976) shot and
-hand-captioned by Steve's father **Wendel**, across 32 Airequipt magazines.
-Browsable by **people / place / date / event** with a map + timeline, plus an
-admin curation layer. Owner = **Steve** (steve@maegley.com), who appears in the
-photos.
+A private family archive spanning the **1940s to today**, in one interleaved
+timeline: **1,140 digitized 35mm slides** (1962–1976) shot and hand-captioned by
+Steve's father **Wendel**, FastFoto **scans** of prints, and **digital** photos whose
+masters live in Backblaze B2. Browsable by **people / place / date / event** with a
+map + timeline, plus an admin curation layer. Owner = **Steve** (steve@maegley.com),
+who appears in the photos.
 
 > **▶ Read `STATUS.md` first.** It is the drop-in entry point: current deployment
 > state, a triage playbook (prod issue / bug / enhancement), **known-and-accepted
 > issues that must not be "helpfully" fixed**, and the gotchas that waste time.
 > Start there, then dig into the sources of truth below only as needed.
 
-## Status — built, frozen, deployed, hardened
-- **App is built and live** at **`photos.maegley.org`** (do not treat this as a
-  greenfield project). Phase 1 complete: gallery, four facets, map, lightbox,
-  Rolls view, full admin/curation layer, undo, two-tier roles.
-- **Deployed** on **LXC 209** (`10.0.1.178`) — two Docker containers (FastAPI +
-  Caddy) behind a **Cloudflare Tunnel + Cloudflare Access**. See
-  `infra/DEPLOY.md` (all steps complete) and `infra/RESTORE.md` for backups.
-- **Pre-1.0 hardening done & deployed (2026-07-02, SPEC §10.11):** SQLite WAL +
-  `busy_timeout`, throttled `last_login`, image `Cache-Control`, the fixed
-  gallery infinite-scroll bug, facet indexes (migration `a6b7c8d9e0f1`), card
-  thumbnails, MapLibre code-split. **Phase 1 is closed out; ready for family
-  usability feedback.**
-- **UX fixes + dev switcher deployed (2026-07-07, SPEC §10.12, `main` @ `35abaa1`):**
-  unlinked-viewer flat people list, map pins filtered to current result set,
-  DateSlider hidden in Rolls view, dev user switcher (👤 menu, `dev_override`
-  cookie) + prod logout via Cloudflare Access.
-- **Gallery sort fixed (2026-07-07, SPEC §10.13, `main` @ `1817081`):** gallery
-  now sorts by mag/slide# (Wendel's canonical order) rather than date; roll
-  gallery sort also fixed. Phase 2 sort_key design deferred.
-- **Person management + fixes deployed (2026-07-07, SPEC §10.14, `main` @ `e0875cd`):**
-  rename/add/edit-family-links in "Manage people" modal; allPeople (zero-photo
-  included) used in admin pickers; Rolls view lightbox now has full admin props;
-  filter rail reordered Places → Events → People with live counts + localStorage.
-- **Image pool-exhaustion fix (2026-07-14, SPEC §10.16):** thumbnails intermittently
-  failed to load on returning after a break — `QueuePool limit ... reached` 500s.
-  Two compounding causes on the image path: `Depends(get_db)` held a pooled
-  connection until *after* the body finished streaming (FastAPI tears yield-deps
-  down on the request stack, post-response), and a non-atomic `last_login` refresh
-  turned every tile in the burst into a write once the 15-min throttle lapsed.
-  Fixed via a no-write `image_user` dep + self-scoped sessions + an explicit pool
-  (20+30). A/B verified on dev: 9.56s → 0.03s under slow clients.
-- **Scanned Photos — Phase 2a built on dev (2026-07-17, SPEC §12):** `origin=scan`
-  ingest for FastFoto prints (1970s–90s). Migration `a7b8c9d0e1f2` (photo
-  batch/back_path/sort_date, person.is_family). New `All Photos | Slide Photos |
-  Scanned Photos` views; interleaved timeline sort; non-destructive importer
-  `app/import_photos.py`; family vs "Friends & others" people; lightbox origin badge +
-  back-of-photo reveal. Shared readers moved to `app/metadata.py`/`app/dates.py` (the
-  importer runs in the prod image). **Verified on dev; prod rollout pending (§12.12).**
-- **Notes editing + UX fixes (2026-07-07, SPEC §10.15):** card notes field now
-  editable in lightbox (admin, undoable); prod snapshot load script hardened
-  (WAL/SHM cleanup); Ryan's 5 UX fixes: prominent back button, roll cards in
-  Rolls-tab lightbox, index cards on right in roll detail, download filename from
-  card note, gallery scroll restoration + image load error handling.
+## Status — live, in family use, growing nightly
+Not a greenfield project. Volatile state (deployed commit, counts, what is pending)
+lives in `STATUS.md`; the build history lives in `SPEC.md` §10–§15. What has shipped:
+
+- **Slides (SPEC §1–§10):** gallery, four facets, map, lightbox, Rolls view, full
+  admin/curation layer, undo, two-tier roles. Live since 2026-07.
+- **Scanned prints (§12):** `origin=scan`, back-of-photo reveal, family vs "Friends &
+  others" people.
+- **Digital photos (§13):** `origin=digital`, masters in B2, the app serves locally
+  cached derivatives and never touches B2 while browsing.
+- **Face matching (§14):** detection, suggestions, Review faces, person merge,
+  rotation override. The face index lives on prod.
+- **Direct-to-prod ingest (§15):** prod pulls new photos from B2 every night, analyses
+  them and stages them in an admin-only **Inbox** (outings, likely junk, near-duplicate
+  stacks, auto-tag of strong face matches). Photos have a visibility
+  (`pending` / `published` / `culled`); viewers must only ever see `published`.
+
+**Rules that follow from that:**
+- **Dev is for code only** (Steve, 2026-11-13). No ingest or enrichment cycles on dev.
+- **Prod's data is the gold copy**, including tags and faces. Never import tag or face
+  state from dev (`tags_io --import`, `faces_io --import`).
+- **Any batch job must keep write transactions short** and pass
+  `tests/check_write_contention.py` — a long SQLite write lock took prod down once.
+- **Any route returning photos or images** must pass `tests/check_visibility.py`.
 
 ## Environments (dev vs prod) — full details in README "Environments"
 Two separate boxes, separate DBs. **Prod is behind Cloudflare; dev is NOT** — a dev
@@ -65,37 +47,42 @@ box that's unreachable from the LAN is a *binding* problem, never a Cloudflare o
   Leave the servers running after testing.
 - **PROD = LXC 209 (`10.0.1.178`)**, `/opt/photo-project`, Docker Compose (api+caddy)
   behind a `cloudflared` tunnel + Cloudflare Access at **https://photos.maegley.org**.
-  DB there is the source of truth. Deploy via `git pull && DOCKER_BUILDKIT=0
-  COMPOSE_DOCKER_CLI_BUILD=0 docker compose up -d --build` (see `infra/DEPLOY.md`).
-  **Never re-run the destructive `import_data.py` on prod** (SPEC §11.8) — use the
-  non-destructive `apply_lr_people.py` / `import_photos.py`.
+  DB there is the source of truth. Deploy is ops' step, on request: `git pull &&
+  DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0 docker compose up -d --build` (see
+  `infra/DEPLOY.md`). From dev, prod is read-only: `ssh devread@10.0.1.178 state`.
+  **Never re-run the destructive `import_data.py` on prod** (SPEC §11.8).
 
 ## Sources of truth (read these, in order)
-1. **`SPEC.md`** — §§1–9 are the **frozen v1.0** design; **§10 is the build log**
-   and is current where it refines §§1–9. This is the authoritative design doc.
+1. **`SPEC.md`** — §§1–9 are the **frozen v1.0** design; **§10 is the build log**;
+   §12 scans, §13 digital, §14 faces, §15 ingest. Later sections are current where
+   they refine earlier ones. This is the authoritative design doc.
 2. **`README.md`** — layout, dev run instructions, auth model.
 3. **`infra/DEPLOY.md`** — production topology + deploy/update steps.
-4. **Content data:** `/mnt/photos/photo-project/handoff/slide_manifest.csv`
-   (1,140 rows, 32 mags, all `status=ok`) is the source of truth for slide
-   metadata; the importer loads it + 3 curation CSVs into `data/photos.db`.
+4. **Content data:** prod's database. (`/mnt/photos/photo-project/handoff/slide_manifest.csv`,
+   1,140 rows, was the original source for slide metadata; curation has since moved
+   on in the DB, so the manifest is history, not something to re-import.)
 
-> The prior planning agent's handoff prose at `/mnt/photos/photo-project/handoff/`
-> is superseded — kept for reference only. Trust the manifest, not that text.
+> `/mnt/photos/photo-project/handoff/` is also the **DEV ↔ OPS message folder** for
+> this project (`DEV-*.md` / `OPS-*.md`, `LOG.md`). The prior planning agent's prose
+> in the same folder is superseded — kept for reference only.
 
 ## Layout
-- `backend/` — FastAPI + SQLite + Alembic (routers: `facets`, `photos`,
-  `images`, `admin`; CF-Access JWT auth w/ dev bypass).
+- `backend/` — FastAPI + SQLite + Alembic (CF-Access JWT auth w/ dev bypass). Batch
+  jobs are modules under `backend/app/` (`ingest`, `detect_faces`, `match_faces`,
+  `autotag`, `outings`, `junk`, `stacks`, `reconcile`, `import_photos`, `prewarm`);
+  checks under `backend/tests/`.
 - `frontend/` — React + Vite + MapLibre SPA.
 - `importer/` — manifest + curation CSVs → DB; build-time geocoder; thumbnails.
-- `infra/` — deploy, backup timer/scripts, restore docs.
+- `infra/` — deploy, backup + ingest timers/scripts, job status publisher, restore docs.
 - **Not in git** (gitignored): `data/photos.db` (live source of truth, backed up
   at the LXC level), the family-data CSVs (`*_firstpass.csv`,
   `people_decisions.csv`), and the slide images under `/mnt/photos/library/`.
 
 ## Locations
-- `/mnt/photos/library/{slides,index_cards,thumbnails}` — the image library
-  (mounted into the app; masters stay on Steve's Mac).
-- `/mnt/photos/photo-project/handoff/` — prior-agent handoff package (reference).
+- `/mnt/photos/library/{slides,index_cards,photos,thumbnails}` — the image library
+  (mounted into the app; masters stay on Steve's Mac, digital masters in B2).
+  **Not backed up on dev.**
+- `/mnt/photos/photo-project/handoff/` — DEV ↔ OPS messages + prior-agent package.
 - `/home/aiuser/projects/photo-project/` — this working repo.
 
 ## Working notes
@@ -104,7 +91,4 @@ box that's unreachable from the LAN is a *binding* problem, never a Cloudflare o
   thumbnails — masters are safe).
 - macOS `._*` AppleDouble junk files may be scattered through the folders (safe to
   delete).
-- Open / next items live in **SPEC §10.7** (UX polish on Places/Map, caption
-  editing, light/dark toggle, person thumbnail picker).
-</content>
-</invoke>
+- Open / next items: `STATUS.md` → Triage playbook → "Enhancement".

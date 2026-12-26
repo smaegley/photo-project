@@ -6,13 +6,14 @@ date, and event** with a map and timeline, plus an admin layer to curate the met
 Three kinds of photo, all in one interleaved timeline:
 - **1,140 digitized 35mm slides** (1962–1976), shot and hand-captioned by Steve's
   father Wendel — the original collection.
-- **770 scanned prints** (1940s–2000s), FastFoto (SPEC §12).
-- **4,680 born-digital photos** (1999–2026), served from **Backblaze B2** by pointer
-  rather than a second copy (SPEC §13).
+- **Scanned prints** (1940s–2000s), FastFoto, over 1,100 and growing (SPEC §12).
+- **Born-digital photos** (1999–today), about 5,000 and growing nightly, served from
+  **Backblaze B2** by pointer rather than a second copy (SPEC §13). New ones are
+  ingested on prod every night into an admin-only Inbox (SPEC §15).
 
 See **`SPEC.md`** — §§1–9 are the frozen v1.0 design; **§10 is the build log**, **§12**
-scanned prints, **§13** B2-backed digital, **§14** face matching. Later sections are
-the source of truth where they refine earlier ones.
+scanned prints, **§13** B2-backed digital, **§14** face matching, **§15** direct-to-prod
+ingest. Later sections are the source of truth where they refine earlier ones.
 
 **▶ Read `STATUS.md` first** for current deployment state and the gotchas that waste
 time.
@@ -24,7 +25,7 @@ time.
 - **Lightbox:** large view with fit/zoom/pan, Dad's notes panel, and a
   show-roll-card reveal.
 - **Map:** maplibre; flies to / fits selected places; shades US-state regions.
-- **Admin / curation** (admin-only for now, dev runs as admin):
+- **Admin / curation** (dev runs as admin):
   - Manage the **event** and **place** vocabularies — rename / merge / delete.
   - **Bulk** apply/remove an event, person, or place across a selection.
   - **Per-photo** editing in the lightbox; **rotate** a slide.
@@ -66,8 +67,8 @@ users/contributions).
 ## Auth
 Behind **Cloudflare Access** in production (set `CF_ACCESS_*` in `.env`, see
 `.env.example`). With those unset, the app runs in local-dev mode as
-`DEV_USER_EMAIL` with the `admin` role. SPEC §6.3 / §10.5 (planned two-tier admin:
-contributor = tagging, admin = vocabulary + undo).
+`DEV_USER_EMAIL` with the `admin` role. Two roles (SPEC §6.3 / §10.5):
+contributor = tagging, admin = vocabulary + undo.
 
 ## Environments (dev vs prod)
 
@@ -104,7 +105,8 @@ problem (see below), never a Cloudflare one.
   truth** (real tagging happens here); images on a local LVM at `/mnt/photos/library`.
 - **Deploy/update:** on LXC 209, `git pull && DOCKER_BUILDKIT=0 COMPOSE_DOCKER_CLI_BUILD=0
   docker compose up -d --build` (BuildKit disabled for this host; migrations auto-run
-  on `api` start). SSH: `ssh -i ~/.ssh/proxmox_lxc root@10.0.1.178`. Full runbook:
-  `infra/DEPLOY.md`.
+  on `api` start). Run by ops or Steve — pushing does not deploy. From dev, prod is
+  read-only: `ssh devread@10.0.1.178 help`. Full runbook: `infra/DEPLOY.md`.
 - **Do NOT re-run the destructive `import_data.py` on prod** — see the SPEC §11.8
-  caveat; use the non-destructive `apply_lr_people.py` / `import_photos.py` instead.
+  caveat. **Never import tag or face state from dev** (`tags_io --import`,
+  `faces_io --import`): prod is the gold copy (SPEC §15.13).
