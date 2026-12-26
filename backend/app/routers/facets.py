@@ -1,6 +1,7 @@
 """Facet list endpoints — people (grouped by derived relationship), events,
 places (for the map), and magazines (rolls)."""
 import json
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
@@ -13,12 +14,13 @@ from app.config import settings
 from app.database import get_db
 from app.family import derive_relationships
 from app.schemas import (
-    EventOut, MagazineOut, MeOut, MePatch, PersonOut, PlaceOut, UsageReq,
+    EventOut, MagazineOut, MeOut, MePatch, PersonOut, PlaceOut, UsageReq, VisitOut,
 )
 
 router = APIRouter(prefix="/api", tags=["facets"])
 
 _THEMES = {"light", "dark", "system"}
+VISIT_GAP = timedelta(hours=4)   # longer than this away = a new visit
 
 
 def _me(user: m.User) -> MeOut:
@@ -31,6 +33,25 @@ def _me(user: m.User) -> MeOut:
 def whoami(user: m.User = Depends(current_user)):
     """The current viewer + role — the frontend gates its admin/contributor UI on this."""
     return _me(user)
+
+
+@router.post("/visit", response_model=VisitOut)
+def visit(db: Session = Depends(get_db), user: m.User = Depends(current_user)):
+    """Record the phone's visit and say what is new since the previous one (SPEC §16.7).
+
+    "New" is measured from the start of the previous visit, so calls within VISIT_GAP
+    of the current one change nothing and return the same answer.
+    """
+    now = m.utcnow().replace(tzinfo=None)   # columns are naive UTC
+    if user.visit_at is None or now - user.visit_at > VISIT_GAP:
+        user.prev_visit_at, user.visit_at = user.visit_at, now
+        db.commit()
+    since = user.prev_visit_at
+    count = 0
+    if since:
+        scope = queries.PhotoFilter(published_after=since)
+        count = queries._apply(db.query(m.Photo), scope, None).count()
+    return VisitOut(new_since=since, new_count=count)
 
 
 @router.get("/logout")

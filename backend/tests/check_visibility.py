@@ -134,6 +134,17 @@ for t in targets:
     facet = viewer.get(f"/api/photos?page_size=1&origin={t['origin']}").json()
     check(sum(1 for _ in facet["people_counts"]) >= 0, f"facet query runs ({t['origin']})")
 
+db.execute("update user set visit_at='2000-01-02 00:00:00', prev_visit_at='2000-01-01 00:00:00' "
+           "where email='vis-check-viewer@example.invalid'"); db.commit()
+v = viewer.post("/api/visit").json()
+check(v["new_count"] == viewer.get("/api/photos", params={"published_after": v["new_since"]}).json()["total"],
+      "visit new_count equals the visible listing (no hidden photo counted)")
+got = set(viewer.get("/api/photos/ids", params={"published_after": "2000-01-01T00:00:00"}).json())
+check(not (got & set(ids)), "published_after listing contains no hidden id")
+for s in ("asc", "desc"):
+    j = viewer.get("/api/photos", params={"sort": s, "page_size": 500}).json()
+    check(not ({p["id"] for p in j["photos"]} & set(ids)), f"sort={s} listing contains no hidden id")
+
 print("viewer: direct access")
 for t in targets:
     check(viewer.get(f"/api/photos/{t['id']}").status_code == 404, f"detail 404 for photo {t['id']}")
@@ -191,6 +202,16 @@ for t in targets:
     check(viewer.get(f"/api/photos/{t['id']}").status_code == 404, f"viewer detail 404 for pending {t['id']}")
     for u in img_urls[t["id"]][:2]:
         check(viewer.get(u).status_code == 404, f"viewer 404 pending {u[:60]}")
+db.execute("update user set visit_at='2000-01-02 00:00:00', prev_visit_at='2000-01-01 00:00:00' "
+           "where email='vis-check-viewer@example.invalid'"); db.commit()
+v = viewer.post("/api/visit").json()
+check(v["new_count"] == viewer.get("/api/photos", params={"published_after": v["new_since"]}).json()["total"],
+      "visit new_count equals the visible listing (no hidden photo counted)")
+got = set(viewer.get("/api/photos/ids", params={"published_after": "2000-01-01T00:00:00"}).json())
+check(not (got & set(ids)), "published_after listing contains no hidden id")
+for s in ("asc", "desc"):
+    j = viewer.get("/api/photos", params={"sort": s, "page_size": 500}).json()
+    check(not ({p["id"] for p in j["photos"]} & set(ids)), f"sort={s} listing contains no hidden id")
 check(viewer.get("/api/admin/inbox").status_code == 403 and viewer.get("/api/admin/inbox/summary").status_code == 403, "viewer cannot open the inbox")
 check(viewer.post("/api/admin/photos/publish", json={"photo_ids": ids}).status_code == 403, "viewer cannot publish")
 box = admin.get("/api/admin/inbox").json()

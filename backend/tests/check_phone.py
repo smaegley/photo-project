@@ -109,5 +109,24 @@ check(viewer.get("/api/photos", params={"published_after": "yesterday"}).status_
 p0 = viewer.get("/api/photos").json()["photos"][0]
 check("sort_date" in p0 and "date_precision" in p0, "PhotoOut carries sort_date + date_precision")
 
+# ---- §16.7 visits ----
+email = "phone-check-viewer@example.invalid"
+def setv(visit, prev=None):
+    db.execute("update user set visit_at=?, prev_visit_at=? where email=?", (visit, prev, email)); db.commit()
+setv(None)
+j = viewer.post("/api/visit").json()
+check(j == {"new_since": None, "new_count": 0}, "first visit: nothing new")
+j2 = viewer.post("/api/visit").json()
+check(j2 == j, "second call within 4 h: same visit")
+setv("2026-01-01 00:00:00")
+j3 = viewer.post("/api/visit").json()
+exp = db.execute("select count(*) from photo where visibility='published' "
+                 "and published_at > '2026-01-01 00:00:00'").fetchone()[0]
+check(j3["new_since"].startswith("2026-01-01T00:00:00") and j3["new_count"] == exp,
+      f"return after a gap: new_since = start of previous visit, {exp} new")
+check(viewer.get("/api/photos", params={"published_after": j3["new_since"]}).json()["total"] == exp,
+      "new_since round-trips into published_after")
+check(viewer.post("/api/visit").json() == j3, "still the same visit afterwards")
+
 print(f"\n{'FAILED: ' + str(len(fails)) if fails else 'ALL CHECKS PASSED'}")
 sys.exit(1 if fails else 0)

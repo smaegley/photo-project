@@ -186,6 +186,12 @@ class MeOut(BaseModel):
     is_dev: bool = False            # True when CF Access is absent (enables dev switcher)
 
 
+class VisitOut(BaseModel):
+    """What is new since the viewer's previous visit (SPEC §16.7)."""
+    new_since: datetime | None      # naive UTC; null on a first visit
+    new_count: int
+
+
 class MePatch(BaseModel):
     """Self-service viewer preferences (any role)."""
     theme: str | None = None        # light | dark | system
