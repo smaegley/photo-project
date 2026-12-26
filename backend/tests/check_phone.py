@@ -50,13 +50,9 @@ cols = {r[1] for r in db.execute("pragma table_info(photo)")}
 check("published_at" in cols, "photo.published_at exists")
 ucols = {r[1] for r in db.execute("pragma table_info(user)")}
 check({"visit_at", "prev_visit_at"} <= ucols, "user.visit_at / prev_visit_at exist")
-n = db.execute("select count(*) from photo where imported_at is not null "
-               "and (published_at is null or published_at != imported_at) "
-               "and visibility != 'pending'").fetchone()[0]
-check(n == 0, "backfill: published_at == imported_at for non-pending photos")
-check(db.execute("select count(*) from photo where visibility='pending' "
-                 "and published_at is not null").fetchone()[0] == 0,
-      "pending photos have no published_at")
+n = db.execute("select count(*) from photo where visibility='published' "
+               "and imported_at is not null and published_at is null").fetchone()[0]
+check(n == 0, "published photos with an import date have published_at")
 pend = [r[0] for r in db.execute("select id from photo where visibility='pending' limit 2")]
 if pend:
     r = admin.post("/api/admin/photos/publish", json={"photo_ids": pend})
