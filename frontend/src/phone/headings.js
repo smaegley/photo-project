@@ -1,7 +1,7 @@
 // Grid headings for the phone timeline (SPEC §16). A heading says only as much
 // as the photo's date is actually known.
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
   "August", "September", "October", "November", "December"];
 
 export function headingFor({ sort_date, date_precision, origin, magazine_id }) {

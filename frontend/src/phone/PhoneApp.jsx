@@ -5,7 +5,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api } from "../api";
 import Grid, { revealTile } from "./Grid";
 import TopBar from "./TopBar";
+import { useBackClose } from "./useBackClose";
 import { usePhotos } from "./usePhotos";
+import Viewer from "./Viewer";
 import "./phone.css";
 
 const SORT_KEY = "phoneSort"; // localStorage: "asc" | "desc"
@@ -26,6 +28,7 @@ export default function PhoneApp() {
   const topRef = useRef(null);
 
   useTheme();
+  useFullScreenViewport();
 
   const toggleSort = () => {
     const sort = filters.sort === "desc" ? "asc" : "desc";
@@ -48,7 +51,23 @@ export default function PhoneApp() {
     revealTile(index, topRef.current.getBoundingClientRect().bottom);
   }, [openIndex]);
 
-  const onOpen = useCallback((index) => setOpenIndex(index), []);
+  // onOpen reads the list from a ref to keep its identity: tiles are memoized on it.
+  const listRef = useRef(null);
+  useLayoutEffect(() => { listRef.current = { photos, stale }; });
+  const onOpen = useCallback((index) => {
+    // While `stale` the tiles are the old list's; an index would soon mean another photo.
+    if (listRef.current.stale) return;
+    setOpenIndex(index);
+    api.logUsage("view", listRef.current.photos[index].source_file); // once, as desktop does
+  }, []);
+  const closeViewer = useCallback(() => setOpenIndex(null), []);
+  useBackClose(openIndex !== null, closeViewer);
+
+  // A name tapped in the info sheet becomes the only filter.
+  const filterOnly = ({ kind, id }) => {
+    setFilters({ ...NO_FILTERS, sort: filters.sort, [kind]: [id] });
+    setOpenIndex(null);
+  };
 
   const totalKnown = photos.length > 0 || (!loading && !error);
   return (
@@ -61,8 +80,21 @@ export default function PhoneApp() {
         <Grid photos={photos} total={total} loading={loading} error={error} stale={stale}
               onOpen={onOpen} onLoadMore={loadMore} onClearFilters={clearFilters} />
       </main>
+      {openIndex !== null && photos[openIndex] && (
+        <Viewer photos={photos} total={total} index={openIndex} onIndex={setOpenIndex}
+                onClose={closeViewer} onLoadMore={loadMore} onFilter={filterOnly} />
+      )}
     </>
   );
+}
+
+// Lets the page reach under the notch and home bar; the env(safe-area-inset-*) paddings
+// in phone.css depend on it. Not in index.html, which the desktop app shares.
+function useFullScreenViewport() {
+  useLayoutEffect(() => {
+    const meta = document.querySelector('meta[name="viewport"]');
+    if (!meta.content.includes("viewport-fit")) meta.content += ", viewport-fit=cover";
+  }, []);
 }
 
 // Applies the user's saved theme to <html data-theme>, following the phone's own
