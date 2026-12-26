@@ -90,6 +90,17 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 .phone-menu-items > *:active { background: var(--fill); }
 .phone-menu-items > *:focus-visible { outline-offset: -2px; }
 
+/* What's new, between the bar and the chips. The whole line is the button. */
+.phone-new {
+  display: block; width: 100%; min-height: 44px; padding: 6px var(--right) 6px var(--left);
+  background: var(--accent-soft); font-size: 14px; line-height: 20px; text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.phone-new b { font-weight: 600; color: var(--accent); white-space: nowrap; }
+.phone-new:active { opacity: .6; }
+.phone-new:focus-visible { outline-offset: -4px; }
+.phone-new + .phone-chips { margin-top: 0; }
+
 /* One line under the bar; scrolls sideways when long. 44px to tap, 32px to look at. */
 .phone-chips {
   display: flex; gap: 6px; height: 44px; margin-top: -4px;

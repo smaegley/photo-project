@@ -6,9 +6,11 @@ import { api } from "../api";
 import Chips from "./Chips";
 import FilterSheet from "./FilterSheet";
 import Grid, { revealTile } from "./Grid";
+import NewLine from "./NewLine";
 import TopBar from "./TopBar";
 import { useBackClose } from "./useBackClose";
 import { usePhotos } from "./usePhotos";
+import { useVisit } from "./useVisit";
 import Viewer from "./Viewer";
 import { toDates } from "./years";
 import "./phone.css";
@@ -42,6 +44,9 @@ export default function PhoneApp() {
     setFilters({ ...filters, sort });
   };
   const clearFilters = () => setFilters({ ...NO_FILTERS, sort: filters.sort });
+  // The chips' "Clear" leaves "new only" alone: it has its own line, not a chip.
+  const clearChips = () =>
+    setFilters({ ...NO_FILTERS, sort: filters.sort, publishedAfter: filters.publishedAfter });
 
   const rememberName = (kind, id, name) => setNames((prev) => ({ ...prev, [nameKey(kind, id)]: name }));
   // `name` is needed only when adding.
@@ -54,6 +59,16 @@ export default function PhoneApp() {
   };
   const setYears = (years) => setFilters((prev) => ({ ...prev, ...toDates(years) }));
   const closeFilter = useCallback(() => setFiltering(false), []);
+
+  // Back after hours away: as if just opened, keeping the sort. The new filters object
+  // refetches even if nothing was filtered, and its result starts at the top (below).
+  const { newSince, newCount } = useVisit(() => {
+    setOpenIndex(null);
+    setFiltering(false);
+    setFilters((prev) => ({ ...NO_FILTERS, sort: prev.sort }));
+  });
+  const toggleNewOnly = () =>
+    setFilters((prev) => ({ ...prev, publishedAfter: prev.publishedAfter ? null : newSince }));
 
   // A new result starts at its top, once it has replaced the old one.
   useLayoutEffect(() => {
@@ -95,9 +110,10 @@ export default function PhoneApp() {
       <header className="phone-top" ref={topRef}>
         <TopBar total={totalKnown ? total : null} sort={filters.sort}
                 onToggleSort={toggleSort} activeFilters={activeFilters} onFilter={() => setFiltering(true)} />
+        <NewLine count={newCount} showing={!!filters.publishedAfter} onToggle={toggleNewOnly} />
         {activeFilters > 0 && (
           <Chips filters={filters} nameOf={(kind, id) => names[nameKey(kind, id)]}
-                 onToggle={toggleFilter} onYears={setYears} onClear={clearFilters} />
+                 onToggle={toggleFilter} onYears={setYears} onClear={clearChips} />
         )}
       </header>
       <main>
