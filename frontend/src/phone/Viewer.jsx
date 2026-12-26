@@ -3,7 +3,7 @@ import { api } from "../api";
 import { dateWords } from "./dateWords";
 import { classifySwipe, clampPan, fitSize, pinchTo, zoomAt } from "./gestures";
 import InfoSheet from "./InfoSheet";
-import { canShareFile, prepareShare, shareName } from "./share";
+import { canShareFile, isShareBroken, prepareShare, shareName } from "./share";
 import { useDetail } from "./useDetail";
 
 const TAP_SLOP = 10;       // px a finger may wander and still be a tap
@@ -21,6 +21,7 @@ export default function Viewer({ photos, total, index, onIndex, onClose, onLoadM
   const [controls, setControls] = useState(true);
   const [infoOpen, setInfoOpen] = useState(false);
   const [back, setBack] = useState(null); // { id, url } while showing a photo's back
+  const [broken, setBroken] = useState({}); // photo id -> true if its picture failed to load
 
   const rootRef = useRef(null);
   const stageRef = useRef(null);
@@ -37,6 +38,9 @@ export default function Viewer({ photos, total, index, onIndex, onClose, onLoadM
   const photo = photos[index];
   const backUrl = back?.id === photo.id ? back.url : null;
   const loaded = useDetail(photo.id);
+
+  const onPictureResult = (id, ok) =>
+    setBroken((prev) => (!!prev[id] === !ok ? prev : { ...prev, [id]: !ok }));
 
   // ---- drawing ----
   const setView = useCallback((view, animate) => {
@@ -240,12 +244,14 @@ export default function Viewer({ photos, total, index, onIndex, onClose, onLoadM
             const p = photos[index + offset];
             if (!p) return null;
             const src = (offset === 0 && backUrl) || p.display_url;
+            const isFront = src === p.display_url;
             return (
               <div key={p.id} className="phone-slide" aria-hidden={offset !== 0}
                    style={{ left: `calc(${offset} * (100% + ${SLIDE_GAP}px))` }}>
                 <div className="phone-zoom" ref={offset === 0 ? zoomRef : null}>
-                  <Picture key={src} src={src} thumb={src === p.display_url ? p.thumb_url : null}
-                           alt={src === p.display_url ? p.caption || `Photo, ${dateWords(p)}` : "Back of the photo"} />
+                  <Picture key={src} src={src} thumb={isFront ? p.thumb_url : null}
+                           alt={isFront ? p.caption || `Photo, ${dateWords(p)}` : "Back of the photo"}
+                           onResult={isFront ? (ok) => onPictureResult(p.id, ok) : undefined} />
                 </div>
               </div>
             );
@@ -270,8 +276,10 @@ export default function Viewer({ photos, total, index, onIndex, onClose, onLoadM
       </div>
       <div className={`phone-viewer-bottom ${controls ? "" : "hidden"}`}>
         {/* The file name needs the detail; without one there is still a plain name. */}
-        <ShareButton key={photo.id} photo={photo}
-                     name={loaded.detail || loaded.failed ? shareName(loaded.detail, photo) : null} />
+        {!broken[photo.id] && (
+          <ShareButton key={photo.id} photo={photo}
+                       name={loaded.detail || loaded.failed ? shareName(loaded.detail, photo) : null} />
+        )}
       </div>
 
       <InfoSheet open={infoOpen} onClose={closeInfo} photo={photo} loaded={loaded} showingBack={!!backUrl}
@@ -289,23 +297,23 @@ function ShareButton({ photo, name }) {
   // Fetched ahead of the tap: the browser only allows share() directly in one.
   useEffect(() => {
     if (!name) return;
-    let wanted = true;
+    const abort = new AbortController();
     setWay(null);
-    prepareShare(photo.display_url, name).then(
+    prepareShare(photo.display_url, name, abort.signal).then(
       (file) => {
-        if (!wanted) return;
+        if (abort.signal.aborted) return;
         fileRef.current = file;
         setWay(canShareFile(file) ? "share" : "download");
       },
-      () => wanted && setWay("download")
+      () => !abort.signal.aborted && setWay("download")
     );
-    return () => { wanted = false; };
+    return () => abort.abort();
   }, [photo.display_url, name]);
 
   const log = () => api.logUsage("download", photo.source_file);
   const share = () => {
     navigator.share({ files: [fileRef.current] }).then(log, (e) => {
-      if (e.name !== "AbortError") setWay("download"); // AbortError: they closed the sheet
+      if (isShareBroken(e)) setWay("download");
     });
   };
 
@@ -320,8 +328,9 @@ function ShareButton({ photo, name }) {
   );
 }
 
-// The grid's thumbnail stands in until the full picture arrives.
-function Picture({ src, thumb, alt }) {
+// The grid's thumbnail stands in until the full picture arrives. `onResult` (optional) is
+// told whether it did.
+function Picture({ src, thumb, alt, onResult }) {
   const [state, setState] = useState("loading"); // "loading" | "loaded" | "failed"
   const [thumbFailed, setThumbFailed] = useState(false);
   if (state === "failed") return <p className="phone-photo-failed">Couldn’t load this photo</p>;
@@ -331,7 +340,8 @@ function Picture({ src, thumb, alt }) {
         <img src={thumb} alt="" draggable={false} onError={() => setThumbFailed(true)} />
       )}
       <img className="full" src={src} alt={alt} draggable={false}
-           onLoad={() => setState("loaded")} onError={() => setState("failed")} />
+           onLoad={() => { setState("loaded"); onResult?.(true); }}
+           onError={() => { setState("failed"); onResult?.(false); }} />
     </>
   );
 }
