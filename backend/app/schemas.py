@@ -32,12 +32,13 @@ class PhotoOut(BaseModel):
     display_url: str            # sized derivative for the lightbox
     image_url: str
     visibility: str = "published"   # published|pending|culled (SPEC §15.6)
+    sort_date: date | None = None       # timeline position (SPEC §12.5)
+    date_precision: str | None = None   # day|month|season|year|approx
 
 
 class PhotoDetail(PhotoOut):
     """Lightbox payload — full metadata + Dad's notes (SPEC §7.3)."""
     date_end: date | None
-    date_precision: str | None
     original_subject: str | None
     notes: str | None
     validation: str | None

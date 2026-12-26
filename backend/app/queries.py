@@ -6,7 +6,7 @@ are computed with that facet's own selection removed, so the count shows what
 *adding* a value would yield — standard faceted-search behaviour.
 """
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from urllib.parse import quote
 
 from sqlalchemy import select, func
@@ -69,6 +69,7 @@ class PhotoFilter:
     bbox: tuple[float, float, float, float] | None = None  # (min_lon,min_lat,max_lon,max_lat)
     magazine_id: int | None = None
     origin: str | None = None  # slide|scan|digital — a hard view scope (SPEC §12.8)
+    published_after: datetime | None = None  # naive UTC; a scope too (SPEC §16.8)
 
 
 def _apply(query, f: PhotoFilter, exclude: str | None):
@@ -77,6 +78,8 @@ def _apply(query, f: PhotoFilter, exclude: str | None):
     # count (no self-exclusion), so it is applied regardless of `exclude`.
     if f.origin:
         query = query.filter(m.Photo.origin == f.origin)
+    if f.published_after:   # also a scope: facet counts honour it
+        query = query.filter(m.Photo.published_at > f.published_after)
     if exclude != "date" and f.date_start and f.date_end:
         # overlap: the photo's range touches the slider range (SPEC §3.8/§4.1)
         query = query.filter(m.Photo.date_end >= f.date_start,
@@ -125,6 +128,7 @@ def to_photo_out(p: m.Photo) -> PhotoOut:
         display_url=display_url(p.source_file) + v,
         image_url=image_url(p.source_file) + v,
         visibility=p.visibility or m.VIS_PUBLISHED,
+        sort_date=p.sort_date, date_precision=p.date_precision,
     )
 
 
@@ -134,19 +138,27 @@ def matching_photo_ids(db: Session, f: PhotoFilter) -> list[int]:
     return [r[0] for r in q.all()]
 
 
-def run_query(db: Session, f: PhotoFilter, page: int, page_size: int):
+def run_query(db: Session, f: PhotoFilter, page: int, page_size: int, sort: str = "asc"):
     base = _apply(db.query(m.Photo), f, exclude=None)
     total = base.order_by(None).count()
     # Interleaved timeline (SPEC §12.5): everything sorts by materialized sort_date
     # (slides = their magazine's start, so a roll stays contiguous; scans = their
     # own date). Where a roll's start ties a scan's date, the roll's slides come
     # first (magazine_id-not-null); slides keep card order via slide_in_mag.
-    # Unknown-date photos sort last, stable by id.
+    # Unknown-date photos sort last, stable by id. sort="desc" (SPEC §16.8) is the
+    # exact reverse of that, except unknown dates still sort last.
     order = [m.Photo.sort_date.is_(None), m.Photo.sort_date,
              m.Photo.magazine_id.is_(None), m.Photo.magazine_id,
              m.Photo.slide_in_mag,
              m.Photo.date_start.is_(None), m.Photo.date_start,
              m.Photo.id]
+    if sort == "desc":
+        order = [m.Photo.sort_date.is_(None),   # undated last in BOTH directions
+                 m.Photo.sort_date.desc(),
+                 m.Photo.magazine_id.is_(None).desc(), m.Photo.magazine_id.desc(),
+                 m.Photo.slide_in_mag.desc(),
+                 m.Photo.date_start.is_(None).desc(), m.Photo.date_start.desc(),
+                 m.Photo.id.desc()]
     rows = (base.order_by(*order)
             .offset((page - 1) * page_size).limit(page_size).all())
     photos = [to_photo_out(p) for p in rows]

@@ -62,5 +62,45 @@ if pend:
 else:
     print("  skip  no pending photos in this DB — publish stamp not exercised")
 
+# ---- §16.8 sort + published_after ----
+def all_ids(client, **params):
+    out, page = [], 1
+    while True:
+        j = client.get("/api/photos", params={**params, "page": page, "page_size": 500}).json()
+        out += [(p["id"], p["sort_date"]) for p in j["photos"]]
+        if len(out) >= j["total"] or not j["photos"]:
+            return out, j
+        page += 1
+
+base, _ = all_ids(viewer)
+asc, _ = all_ids(viewer, sort="asc")
+desc, _ = all_ids(viewer, sort="desc")
+check(base == asc, "default order == sort=asc (desktop unchanged)")
+dated = [x for x in asc if x[1] is not None]
+undated = [x for x in asc if x[1] is None]
+check(asc == dated + undated, "asc: undated last")
+check(desc == dated[::-1] + undated[::-1], "desc: exact reverse of dated, undated still last")
+check(viewer.get("/api/photos", params={"sort": "sideways"}).status_code == 422, "bad sort is 422")
+roll = db.execute("select magazine_id from photo where magazine_id is not null limit 1").fetchone()[0]
+a, _ = all_ids(viewer, magazine_id=roll, sort="asc")
+slides = [r[0] for r in db.execute("select id from photo where magazine_id=? and visibility='published' "
+                                   "order by slide_in_mag", (roll,))]
+check([i for i, _ in a] == slides, "asc on one roll is card order")
+
+cut = db.execute("select published_at from photo where published_at is not null "
+                 "and visibility='published' order by published_at desc limit 1 offset 5").fetchone()[0]
+exp = db.execute("select count(*) from photo where visibility='published' and published_at > ?", (cut,)).fetchone()[0]
+iso = cut.replace(" ", "T")
+for label, val in (("naive", iso), ("Z", iso + "Z"), ("+00:00", iso + "+00:00")):
+    j = viewer.get("/api/photos", params={"published_after": val}).json()
+    check(j["total"] == exp, f"published_after ({label}) returns {exp} photos")
+check(sum(c["count"] for c in j["people_counts"]) <= sum(
+      c["count"] for c in viewer.get("/api/photos").json()["people_counts"]),
+      "facet counts honour published_after")
+check(len(viewer.get("/api/photos/ids", params={"published_after": iso}).json()) == exp, "ids honour published_after")
+check(viewer.get("/api/photos", params={"published_after": "yesterday"}).status_code == 422, "garbage published_after is 422")
+p0 = viewer.get("/api/photos").json()["photos"][0]
+check("sort_date" in p0 and "date_precision" in p0, "PhotoOut carries sort_date + date_precision")
+
 print(f"\n{'FAILED: ' + str(len(fails)) if fails else 'ALL CHECKS PASSED'}")
 sys.exit(1 if fails else 0)

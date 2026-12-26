@@ -1,5 +1,6 @@
 """Photo endpoints — the faceted gallery query and the lightbox detail."""
-from datetime import date
+from datetime import date, datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
@@ -24,6 +25,13 @@ def _parse_bbox(bbox: str | None):
         raise HTTPException(400, "bbox must be 'minLon,minLat,maxLon,maxLat'")
 
 
+def _naive_utc(d: datetime | None) -> datetime | None:
+    """Columns hold naive UTC; convert an aware query value to match."""
+    if d is None or d.tzinfo is None:
+        return d
+    return d.astimezone(timezone.utc).replace(tzinfo=None)
+
+
 @router.get("/photos", response_model=PhotoQueryResult)
 def list_photos(
     db: Session = Depends(get_db),
@@ -36,13 +44,17 @@ def list_photos(
     bbox: str | None = None,
     magazine_id: int | None = None,
     origin: str | None = None,
+    published_after: datetime | None = None,
+    sort: Literal["asc", "desc"] = "asc",
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=60, ge=1, le=500),
 ):
     f = PhotoFilter(date_start=date_start, date_end=date_end, people=people,
                     events=events, places=places, bbox=_parse_bbox(bbox),
-                    magazine_id=magazine_id, origin=origin)
-    total, photos, people_counts, event_counts, place_counts = queries.run_query(db, f, page, page_size)
+                    magazine_id=magazine_id, origin=origin,
+                    published_after=_naive_utc(published_after))
+    total, photos, people_counts, event_counts, place_counts = queries.run_query(
+        db, f, page, page_size, sort)
     return PhotoQueryResult(
         total=total, page=page, page_size=page_size, photos=photos,
         people_counts=people_counts, event_counts=event_counts, place_counts=place_counts,
@@ -61,11 +73,13 @@ def list_photo_ids(
     bbox: str | None = None,
     magazine_id: int | None = None,
     origin: str | None = None,
+    published_after: datetime | None = None,
 ):
     """All matching photo ids for the current filter — backs 'select all'."""
     f = PhotoFilter(date_start=date_start, date_end=date_end, people=people,
                     events=events, places=places, bbox=_parse_bbox(bbox),
-                    magazine_id=magazine_id, origin=origin)
+                    magazine_id=magazine_id, origin=origin,
+                    published_after=_naive_utc(published_after))
     return queries.matching_photo_ids(db, f)
 
 
@@ -93,7 +107,7 @@ def photo_detail(photo_id: int, db: Session = Depends(get_db), user=Depends(curr
     base = queries.to_photo_out(p)
     return PhotoDetail(
         **base.model_dump(),  # includes magazine_id + slide_in_mag from PhotoOut
-        date_end=p.date_end, date_precision=p.date_precision,
+        date_end=p.date_end,
         original_subject=p.original_subject, notes=p.notes, validation=p.validation,
         place=place,
         batch=p.batch, original_filename=p.original_filename,
