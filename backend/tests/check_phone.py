@@ -87,16 +87,23 @@ slides = [r[0] for r in db.execute("select id from photo where magazine_id=? and
                                    "order by slide_in_mag", (roll,))]
 check([i for i, _ in a] == slides, "asc on one roll is card order")
 
-cut = db.execute("select published_at from photo where published_at is not null "
-                 "and visibility='published' order by published_at desc limit 1 offset 5").fetchone()[0]
+# newest distinct stamp older than a tagged photo: never inside a publish batch, and the
+# result is sure to contain people, so the facet comparison below is not empty == empty
+cut = db.execute("select max(published_at) from photo where visibility='published' and published_at < "
+                 "(select max(p.published_at) from photo p join photo_person pp on pp.photo_id = p.id "
+                 "where p.visibility='published')").fetchone()[0]
 exp = db.execute("select count(*) from photo where visibility='published' and published_at > ?", (cut,)).fetchone()[0]
+check(exp > 0, "published_after cut leaves some photos")
 iso = cut.replace(" ", "T")
 for label, val in (("naive", iso), ("Z", iso + "Z"), ("+00:00", iso + "+00:00")):
     j = viewer.get("/api/photos", params={"published_after": val}).json()
     check(j["total"] == exp, f"published_after ({label}) returns {exp} photos")
-check(sum(c["count"] for c in j["people_counts"]) <= sum(
-      c["count"] for c in viewer.get("/api/photos").json()["people_counts"]),
-      "facet counts honour published_after")
+exp_people = {r[0]: r[1] for r in db.execute(
+    "select pp.person_id, count(distinct pp.photo_id) from photo_person pp "
+    "join photo p on p.id = pp.photo_id where p.visibility='published' and p.published_at > ? "
+    "group by pp.person_id", (cut,))}
+got_people = {c["key"]: c["count"] for c in j["people_counts"] if c["count"]}
+check(exp_people and got_people == exp_people, f"facet counts honour published_after ({len(exp_people)} people, exact)")
 check(len(viewer.get("/api/photos/ids", params={"published_after": iso}).json()) == exp, "ids honour published_after")
 check(viewer.get("/api/photos", params={"published_after": "yesterday"}).status_code == 422, "garbage published_after is 422")
 p0 = viewer.get("/api/photos").json()["photos"][0]
