@@ -1,3 +1,5 @@
+import "maplibre-gl/dist/maplibre-gl.css";
+import "./styles.css";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import Header from "./components/Header";

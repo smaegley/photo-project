@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { setUi, wouldBePhone } from "../shared/device";
 
 // Small dropdown: a ghost button that reveals a panel; a full-screen backdrop
 // closes it on outside-click, and clicking any item closes it too.
@@ -18,6 +19,12 @@ function Menu({ label, title, children }) {
     </div>
   );
 }
+
+const TO_PHONE_STYLE = {
+  position: "fixed", left: "calc(12px + env(safe-area-inset-left))",
+  bottom: "calc(12px + env(safe-area-inset-bottom))", zIndex: 30,
+  minHeight: 44, boxShadow: "var(--shadow)",
+};
 
 export default function Header({ view, total, hasFilters, onView, onReset, mapOpen, onToggleMap,
                                 admin, canEdit, isAdmin, onToggleAdmin,
@@ -45,6 +52,11 @@ export default function Header({ view, total, hasFilters, onView, onReset, mapOp
       </div>
 
       <div className="header-right">
+        {/* Only on a phone that chose the desktop layout: the way back. Pinned to the
+            screen corner — this header is wider than a phone and clips what overflows. */}
+        {wouldBePhone() && (
+          <button className="ghost" onClick={() => setUi(null)} style={TO_PHONE_STYLE}>Phone version</button>
+        )}
         <button className={`ghost ${mapOpen ? "on" : ""}`} onClick={onToggleMap} title="Toggle map">🗺 Map</button>
         {hasFilters && <button className="ghost" onClick={onReset}>Reset</button>}
         {canEdit && (

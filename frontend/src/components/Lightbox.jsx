@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { buildDownloadName } from "../shared/downloadName";
 import FaceCropEditor from "./FaceCropEditor";
 import FaceTagEditor from "./FaceTagEditor";
 
@@ -102,20 +103,6 @@ export default function Lightbox({ photos, index, onClose, onNav, onLoadMore,
     : (detail?.image_url || photo.image_url);
   const downloadLabel = isDigital ? "⬇ Download (large JPEG)" : "⬇ Download";
 
-  function buildDownloadName(d) {
-    // Scans/digital keep their original exported filename (SPEC §12.8).
-    if (d?.origin && d.origin !== "slide") return d.original_filename || null;
-    if (!d?.magazine_id) return null;
-    const mag   = String(d.magazine_id).padStart(2, "0");
-    const slide = String(d.slide_in_mag ?? 0).padStart(2, "0");
-    let name = `Mag${mag}_Slide${slide}`;
-    const m = d.notes?.match(/Card:\s*['"](.+?)['"]/);
-    if (m) {
-      const slug = m[1].replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").substring(0, 40);
-      if (slug) name += `_${slug}`;
-    }
-    return `${name}.jpg`;
-  }
   const downloadName = buildDownloadName(detail);
   const roll = detail && magazines.find((mg) => mg.id === detail.magazine_id);
   const rollCards = roll?.card_image_paths || [];

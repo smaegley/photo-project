@@ -1,0 +1,8 @@
+/* The phone app's own styles; the desktop's styles.css is never loaded here. */
+body { margin: 0; font-family: system-ui, -apple-system, sans-serif; }
+
+.phone {
+  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+           calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+}
+.phone-button { min-height: 44px; padding: 0 16px; font-size: 16px; }
