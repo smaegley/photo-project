@@ -44,13 +44,13 @@ ssh devread@10.0.1.178 state      # also: status, log, units, journal, snapshots
 
 | | |
 |---|---|
-| Deployed to prod | **`e852989`** — 2026-11-15 UTC: all 8 slices of §15. Migration head `e7f8a9b0c1d2`. Prod, `origin/main` and dev had the same code on 2026-12-26; doc-only commits may run ahead of prod. Rollback point of that deploy: snapshot `photos-20261114-162003` (pruned locally, B2 keeps 90 days) and images tagged `rollback-ec419c3`. |
+| Deployed to prod | **`ff83587`** — 2026-12-26 21:56 UTC: the phone interface (§16). Migration head `f8a9b0c1d2e3`. Rollback point: snapshot `photos-20261226-215217` (7,753 photos) and images tagged `rollback-e852989`. Before that: `e852989`, 2026-11-15, all 8 slices of §15. |
 | Library size | 7,611 photos at the 2026-12-26 03:30 UTC backup (1,140 slides, the rest scans and digital). **It moves daily — do not quote a total without checking.** |
 | Nightly ingest | `photo-ingest.timer`, 07:30 America/Denver. Lists B2, stages new photos as `pending`, runs faces, matching, auto-tag, outings, junk score, near-duplicate stacks. Last run: `ssh devread@10.0.1.178 "journal ingest 400" \| grep -E "INGEST_RESULT\|reconcile"`. |
 | Reconcile | **Still `INGEST_RECONCILE=report` on prod** — it lists moved/deleted/replaced B2 photos and changes nothing. Switching to `apply` is a DEV request to ops and needs Steve's go. Reports for 2026-12-21…26 were all zeros. |
 | Backups | `photo-backup.timer`, 03:30 **UTC**: verified snapshot (28 kept locally) pushed to B2 (90 days) with a round-trip check. Home Assistant sends a Telegram when ingest fails and at 09:00 Mountain if either job has not reported in 26 h. Whole-LXC vzdump 02:00 Mountain to the NAS. Details: `infra/RESTORE.md`. |
 | ⚠ Prod is authoritative | Steve tags, reviews faces and rotates **on prod**. **Never run `tags_io --import` or `faces_io --import` on prod** (SPEC §15.13). Those tools stay in the repo; they are out of the runbooks. |
-| Dev database | Refreshed 2026-12-26 from prod snapshot `photos-20261226-143021` (7,611 photos; taken just before that morning's ingest, so without its 142). The dev-only August face review (369 tags / 3 people) was dropped by that refresh, as ruled (SPEC §15.2 decision 19a); the pre-refresh DB is `data/backups/photos-20261226-185457.db.gz`. Images for photos added on prod after 2026-11-14 may be missing on dev (ops asked to copy them, `DEV-2026-12-26-02`). Dev is migrated to `f8a9b0c1d2e3` (branch `phone-experience`). To refresh again: ask ops to drop a snapshot in `data/incoming/`, then `scripts/load-prod-snapshot.sh`. A prod snapshot now includes the face index, so the old preserve/restore ritual is gone. |
+| Dev database | Refreshed 2026-12-26 from prod snapshot `photos-20261226-143021` (7,611 photos; taken just before that morning's ingest, so without its 142). The dev-only August face review (369 tags / 3 people) was dropped by that refresh, as ruled (SPEC §15.2 decision 19a); the pre-refresh DB is `data/backups/photos-20261226-185457.db.gz`. Images for photos added on prod after 2026-11-14 may be missing on dev — ops copied everything up to 2026-12-26 (`OPS-2026-12-26-02`). Dev is migrated to `f8a9b0c1d2e3`. To refresh again: ask ops to drop a snapshot in `data/incoming/`, then `scripts/load-prod-snapshot.sh`. A prod snapshot now includes the face index, so the old preserve/restore ritual is gone. |
 | ⚠ Time zones | Proxmox host = America/Denver, **LXC 209 = UTC**. Write timers with an explicit zone. |
 | Corrupt master | `Photo Album/2004/December/2004-12-12-006.JPG` is corrupt at the source (Lightroom). It is still in B2 under two keys (ops, 2026-11-13). Steve to fix or delete at the source. |
 
@@ -63,7 +63,7 @@ ssh devread@10.0.1.178 state      # also: status, log, units, journal, snapshots
 | §13 | B2-backed digital photos (`origin=digital`), cached derivatives | 2026-07-27 |
 | §14 | Face detection, matching, Review faces, person merge, rotation override | 2026-08-05 (data), 2026-11-13 (index built on prod) |
 | §15 | Direct-to-prod ingest: visibility + cull, Inbox, outings, junk, stacks, auto-tag, nightly timer + alerts | 2026-11-13 … 11-15 |
-| §16 | Phone interface: its own app for phone-sized screens (grid, viewer, share/save, filter sheet, "new since your last visit") | **Not live.** Built on dev 2026-12-26, branch `phone-experience`; needs migration `f8a9b0c1d2e3` (see §16.15) |
+| §16 | Phone interface: its own app for phone-sized screens (grid, viewer, share/save, filter sheet, "new since your last visit") | 2026-12-26 |
 
 ### Checks to run after touching these areas
 
@@ -164,9 +164,11 @@ Reading the signals:
   LXC 209 (migrations auto-run on `api` start). Runbook: `infra/DEPLOY.md`.
 - Spec first: add a section to `SPEC.md` and build in slices, as §12–§15 did.
 - Open items:
-  - §16 phone interface: **deploy pending.** After deploy, check with Steve on prod: the
-    real share sheet (https only, untestable on dev) and the "new" line after a
-    publish. Left as is: see SPEC §16.15 "Known and left".
+  - §16 phone interface: live since 2026-12-26. Share / Save confirmed by Steve on an iPhone in Safari
+    and Chrome (2026-12-26); Firefox on Android cannot share files, so it shows
+    Download there, as designed. Still to check on prod: the "new" line after a
+    publish. Cloudflare Access session was 24 h on 2026-12-07 (ops), so a tab left
+    open for days reloads itself on return. Left as is: see SPEC §16.15 "Known and left".
   - §15 not built: removing a wrong tag chip directly in the Inbox (§15.8); "fewest
     closed eyes" when picking the best of a stack (sharpness alone today).
   - §15 out of scope so far: backfilling the ~60k older digital photos (move the

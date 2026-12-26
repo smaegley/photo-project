@@ -208,7 +208,7 @@ systemctl enable --now photo-backup.timer
 systemctl list-timers photo-backup.timer
 /opt/photo-project/infra/db-snapshot.sh    # one manual run to confirm
 ```
-Daily snapshot at 03:30 **UTC** (the container runs UTC; that is 20:30 Mountain the evening before) → `/opt/photo-project/snapshots/` (14-day retention). That
+Daily snapshot at 03:30 **UTC** (the container runs UTC; that is 20:30 Mountain the evening before) → `/opt/photo-project/snapshots/` (the newest 28 are kept). That
 directory is on the **same disk as the live DB**, so it is a fast restore point, not
 disaster coverage. Off-box is the Proxmox job: **daily 02:00, mode Stop, → SynDS418,
 5 daily / 1 weekly / 6 monthly**, LXC 209 included — details, why `Stop` matters for
@@ -282,7 +282,8 @@ docker compose --profile ingest run --rm ingest app.cluster_faces             # 
   one-off daytime pass add `--cpus 4` after `run` if the box has 4 cores.
 - `detect_faces` reads the local display derivatives, not B2, and commits per photo:
   if it is interrupted (including by the 02:00 Mountain backup) just run it again.
-- Take a DB snapshot first (`bash infra/db-snapshot.sh`). Nothing here deletes data,
+- Take a DB snapshot first (`KEEP=28 bash infra/db-snapshot.sh` — the script rotates,
+  so never run it with a `KEEP` below what the timers use). Nothing here deletes data,
   but `match_faces` replaces all *pending* suggestions each run.
 **Nightly ingest timer + status messages (SPEC §15.15 slice 8).** Tracked units:
 `infra/photo-ingest.service`, `infra/photo-ingest.timer`, `infra/photo-backup.service`

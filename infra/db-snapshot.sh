@@ -4,7 +4,8 @@
 #
 #   DB     — path to the live DB        (default: /opt/photo-project/data/photos.db)
 #   OUTDIR — where snapshots are kept   (default: /opt/photo-project/snapshots)
-#   KEEP   — how many to retain         (default: 14)
+#   KEEP   — how many to retain         (default: 28, the same as both systemd units;
+#            a run by hand must never prune what the timers keep)
 #
 # This is the fast local restore point. The off-site layer is B2: photo-db-offsite.sh
 # runs as a second ExecStart in photo-backup.service and replicates these .gz files to
@@ -19,7 +20,7 @@ set -euo pipefail
 
 DB="${DB:-/opt/photo-project/data/photos.db}"
 OUTDIR="${OUTDIR:-/opt/photo-project/snapshots}"
-KEEP="${KEEP:-14}"
+KEEP="${KEEP:-28}"
 TS=$(date +%Y%m%d-%H%M%S)
 OUT="$OUTDIR/photos-${TS}.db.gz"
 
