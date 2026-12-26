@@ -71,7 +71,10 @@ box that's unreachable from the LAN is a *binding* problem, never a Cloudflare o
   jobs are modules under `backend/app/` (`ingest`, `detect_faces`, `match_faces`,
   `autotag`, `outings`, `junk`, `stacks`, `reconcile`, `import_photos`, `prewarm`);
   checks under `backend/tests/`.
-- `frontend/` — React + Vite + MapLibre SPA.
+- `frontend/` — React + Vite + MapLibre SPA. Two apps chosen at load by `main.jsx`:
+  the desktop app (`App.jsx`, `components/`) and the phone app (`src/phone/`, SPEC §16).
+  **They must not import each other**; `npm run build` enforces it. Admin features are
+  desktop only.
 - `importer/` — manifest + curation CSVs → DB; build-time geocoder; thumbnails.
 - `infra/` — deploy, backup + ingest timers/scripts, job status publisher, restore docs.
 - **Not in git** (gitignored): `data/photos.db` (live source of truth, backed up

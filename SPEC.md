@@ -2476,7 +2476,9 @@ up, disposable). Nothing was written to any database.
 
 ## 16. Phase 5 design — Phone experience (2026-12-26)
 
-> **Status: DESIGN APPROVED by Steve 2026-12-26. Not built.** Mockups of the five
+> **Status: BUILT on dev 2026-12-26 (branch `phone-experience`), Steve's phone pass done
+> the same day; not yet deployed — see §16.15 for what was built and where it differs
+> from the design below.** Design approved by Steve 2026-12-26. Mockups of the five
 > screens: `.superpowers/brainstorm/222798-1798314099/content/phone-flow.html`
 > (local to dev, not in git).
 
@@ -2735,3 +2737,70 @@ test; page size; whether windowing is needed; component breakdown inside
 returns all 1990s scans alongside the photos actually dated 1995. That is accepted: a
 scan "from the 1990s" may well be from 1995, and hiding it is the worse error. No
 strict date-match mode is built.
+
+### 16.15 Build log (2026-12-26)
+Built in one day on branch `phone-experience` from plan
+`docs/superpowers/plans/2026-12-26-phone-experience.md`: one builder and one reviewer
+per slice, then a whole-branch review and a single fix round. Steve tried it on his
+phone on dev the same day. **Not verified until deployed:** the real share sheet (it
+needs https), and the "new since your last visit" line with real publishes.
+
+**What exists**
+- Migration `f8a9b0c1d2e3` (after `e7f8a9b0c1d2`): `photo.published_at` (indexed),
+  `user.visit_at`, `user.prev_visit_at`. Backfill: `published_at = imported_at` for
+  every photo that is not pending. Stamped from then on by the Inbox publish route and
+  by `import_photos`. Downgrade and re-upgrade were run on a copy of the dev database
+  with no row change.
+- `GET /api/photos`: `sort=asc|desc` and `published_after`. `POST /api/visit`
+  (`VISIT_GAP` = 4 hours) returns `{new_since, new_count}`. `PhotoOut` gained
+  `sort_date` and `date_precision`.
+- `frontend/src/main.jsx` picks the app at load (`shared/device.js`; the choice can be
+  forced and is kept in `localStorage["ui"]`) and lazy-loads either `App.jsx` or
+  `phone/PhoneApp.jsx`. `scripts/check-bundles.mjs` runs as part of `npm run build` and
+  fails the build if the phone bundle pulls in a desktop component, MapLibre or
+  `styles.css`, or the desktop bundle pulls in anything from `src/phone/`. It follows
+  static imports only.
+- Phone app: windowed grid (page size 120) with month headings and a sort flip kept in
+  `localStorage["phoneSort"]`; viewer with swipe, pinch and an "i" sheet; Share / Save;
+  filter sheet (people, years, events, places) with chips; the "new" line.
+- Checks: `backend/tests/check_phone.py` (new), `check_visibility.py` extended for
+  `sort`, `published_after` and `/api/visit`; Vitest for the phone's pure logic
+  (`npm test`, 95 tests).
+
+**Where the build differs from §16.1–§16.14**
+- **`/api/photos/ids` did not get `sort`** (§16.8 says it would). The route returns an
+  unordered set of ids, so a sort has nothing to act on. It did get `published_after`.
+- **Several people in the filter mean any of them**, as on desktop. An early draft of
+  §16 said "all of them".
+- **Dates in the "i" sheet:** slides and scans show the date exactly as written
+  (`date_raw`), which keeps "(approx)" and "(Thanksgiving)"; digital photos are worded
+  from the stored date.
+- **With "Show back" on, the button still shares the front.** Backs of scans cannot be
+  shared from the phone (Steve, 2026-12-26: accepted).
+- **`viewport-fit=cover` is set at runtime by the phone app**, not in `index.html`, so
+  the desktop page is byte-identical to before.
+- **`import_digital` does not stamp `published_at`.** It is retired for new photos
+  (§15.13); a photo it inserted would never count as new.
+- **Resume after four hours (§16.7):** the reset to a fresh start happens at once and
+  the "new" line updates when the server answers. If that call fails while the phone is
+  online, the page reloads itself, because an expired Cloudflare Access session can
+  only be renewed by a full page load. Offline, nothing is reset and the next return
+  tries again. "Try again" after a failed first page also reloads.
+- **The four hours are counted from the last check-in, not from when the tab was
+  hidden** (Steve, 2026-12-26: keep as is).
+- **While "new only" is on, the line shows the number of photos in the grid**, so it
+  cannot disagree with the title when another filter is also on.
+- **Added beyond the design:** a search box on the filter sheet's More tab; a "Phone
+  version" button on desktop, shown only on a phone-sized screen; a reload screen if
+  the app's code fails to load (shared by desktop and phone).
+
+**Known and left**
+- Android Back with the ⋯ menu open leaves the site instead of closing the menu.
+- A phone that wakes with no working connection yet may reload onto the browser's
+  offline page.
+- If an iOS version never finishes a share, further Share taps do nothing until the
+  page is reloaded.
+- For a moment after a fresh start, the previous visit's "N new" line can still be
+  tapped and filters by the older time.
+- `useBackClose` (the back-button layering) has no committed test; it was exercised by
+  headless-browser scripts during the build.

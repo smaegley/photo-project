@@ -24,6 +24,9 @@ time.
   original index cards beside the clickable caption list.
 - **Lightbox:** large view with fit/zoom/pan, Dad's notes panel, and a
   show-roll-card reveal.
+- **Phone interface** (SPEC §16): on a phone-sized screen a separate, lighter app
+  loads instead — newest-first grid, full-screen viewer, share/save, a filter sheet.
+  No map and no admin tools. A link switches to the desktop version and back.
 - **Map:** maplibre; flies to / fits selected places; shades US-state regions.
 - **Admin / curation** (dev runs as admin):
   - Manage the **event** and **place** vocabularies — rename / merge / delete.
@@ -35,7 +38,9 @@ time.
 ## Layout
 - `backend/` — FastAPI app (`app/`, incl. `routers/admin.py`, `geocoding.py`),
   Alembic migrations (`alembic/`).
-- `frontend/` — React + Vite + maplibre SPA (`src/`).
+- `frontend/` — React + Vite + maplibre SPA (`src/`). `src/phone/` is the phone app,
+  `src/shared/` what both apps use; `main.jsx` picks one at load. `npm test` runs
+  Vitest; `npm run build` also checks the two apps do not import each other.
 - `importer/` — data pipeline: `import_data.py`, `dates.py`, `geocode.py`,
   `make_thumbnails.py`.
 - **Not in the repo** (gitignored): the SQLite DB (`data/photos.db` — the live
