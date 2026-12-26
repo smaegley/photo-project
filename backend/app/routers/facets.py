@@ -6,6 +6,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import derivatives, models as m, queries
@@ -45,7 +46,12 @@ def visit(db: Session = Depends(get_db), user: m.User = Depends(current_user)):
     now = m.utcnow().replace(tzinfo=None)   # columns are naive UTC
     if user.visit_at is None or now - user.visit_at > VISIT_GAP:
         user.prev_visit_at, user.visit_at = user.visit_at, now
-        db.commit()
+        try:
+            db.commit()
+        except OperationalError:
+            # "database is locked" by a batch job, as in auth.py: leave this visit
+            # unrecorded and answer from the stored one (rollback reloads `user`).
+            db.rollback()
     since = user.prev_visit_at
     count = 0
     if since:

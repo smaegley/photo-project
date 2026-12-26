@@ -127,6 +127,22 @@ check(j3["new_since"].startswith("2026-01-01T00:00:00") and j3["new_count"] == e
 check(viewer.get("/api/photos", params={"published_after": j3["new_since"]}).json()["total"] == exp,
       "new_since round-trips into published_after")
 check(viewer.post("/api/visit").json() == j3, "still the same visit afterwards")
+stored = db.execute("select visit_at, prev_visit_at from user where email=?", (email,)).fetchone()
+recent = db.execute("select ? >= datetime('now','-1 minute')", (stored["visit_at"],)).fetchone()[0]
+check(recent and stored["prev_visit_at"].startswith("2026-01-01 00:00:00"),
+      "both visit times are stored")
+
+# A batch job holding the write lock: the visit goes unrecorded, the phone still gets an answer.
+setv("2026-01-03 00:00:00", "2026-01-02 00:00:00")
+db.execute("begin immediate")
+r = TestClient(app, cookies=viewer.cookies, raise_server_exceptions=False).post("/api/visit")
+db.rollback()
+exp = db.execute("select count(*) from photo where visibility='published' "
+                 "and published_at > '2026-01-02 00:00:00'").fetchone()[0]
+check(r.status_code == 200 and r.json()["new_since"].startswith("2026-01-02T00:00:00")
+      and r.json()["new_count"] == exp, "locked database: answers from the stored visit times")
+check(tuple(db.execute("select visit_at, prev_visit_at from user where email=?", (email,)).fetchone())
+      == ("2026-01-03 00:00:00", "2026-01-02 00:00:00"), "locked database: stored visit times unchanged")
 
 print(f"\n{'FAILED: ' + str(len(fails)) if fails else 'ALL CHECKS PASSED'}")
 sys.exit(1 if fails else 0)
