@@ -10,6 +10,8 @@ function qs(filters, extra = {}) {
   if (filters.bbox) p.set("bbox", filters.bbox.join(","));
   if (filters.magazineId) p.set("magazine_id", filters.magazineId);
   if (filters.origin) p.set("origin", filters.origin);
+  if (filters.sort) p.set("sort", filters.sort);
+  if (filters.publishedAfter) p.set("published_after", filters.publishedAfter);
   Object.entries(extra).forEach(([k, v]) => p.set(k, v));
   return p.toString();
 }
@@ -48,6 +50,7 @@ export const api = {
     get(`/api/places${mappableOnly ? "?mappable_only=true" : ""}`),
   magazines: () => get("/api/magazines"),
   me: () => get("/api/me"),
+  visit: () => send("POST", "/api/visit"),
   updateMe: (body) => send("PATCH", "/api/me", body),
   logUsage: (event_type, target) =>
     // fire-and-forget beacon; never let tracking break the UI
