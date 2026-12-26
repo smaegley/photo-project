@@ -152,13 +152,31 @@ html:has(.phone-viewer), html:has(.phone-sheet) { overflow: hidden; }
   padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 20px;
   background: linear-gradient(rgba(0, 0, 0, .6), transparent);
 }
-.phone-viewer-bottom { bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
+.phone-viewer-bottom {
+  bottom: 0; display: flex; justify-content: center;
+  padding-top: 20px; padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, rgba(0, 0, 0, .6));
+}
 .phone-viewer-top.hidden, .phone-viewer-bottom.hidden { opacity: 0; visibility: hidden; }
 .phone-viewer-top button, .phone-viewer-bottom > * { pointer-events: auto; }
 .phone-viewer-top button { display: grid; place-items: center; width: 48px; height: 48px; }
 .phone-viewer-top button:active { opacity: .6; }
 .phone-viewer-top button:focus-visible { outline-color: #fff; outline-offset: -4px; }
 .phone-viewer-top p { margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+
+.phone-share {
+  display: flex; align-items: center; justify-content: center; min-width: 160px; height: 48px; padding: 0 24px;
+  border-radius: 24px; background: rgba(255, 255, 255, .18); color: #fff;
+  font-size: 16px; font-weight: 600; text-decoration: none; touch-action: manipulation;
+}
+.phone-share:active { opacity: .6; }
+.phone-share:focus-visible { outline-color: #fff; }
+.phone-spinner {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, .35); border-top-color: #fff;
+  animation: phone-spin .8s linear infinite;
+}
+@keyframes phone-spin { to { transform: rotate(1turn); } }
 
 /* ---------- bottom sheet ---------- */
 .phone-sheet-layer { position: fixed; inset: 0; z-index: 110; }

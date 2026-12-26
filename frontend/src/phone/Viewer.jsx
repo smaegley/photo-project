@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { api } from "../api";
 import { dateWords } from "./dateWords";
 import { classifySwipe, clampPan, fitSize, pinchTo, zoomAt } from "./gestures";
 import InfoSheet from "./InfoSheet";
+import { canShareFile, prepareShare, shareName } from "./share";
 import { useDetail } from "./useDetail";
 
 const TAP_SLOP = 10;       // px a finger may wander and still be a tap
@@ -267,12 +269,54 @@ export default function Viewer({ photos, total, index, onIndex, onClose, onLoadM
         </button>
       </div>
       <div className={`phone-viewer-bottom ${controls ? "" : "hidden"}`}>
-        {/* SLOT (§16.6): the Share / Save button goes here. */}
+        {/* The file name needs the detail; without one there is still a plain name. */}
+        <ShareButton key={photo.id} photo={photo}
+                     name={loaded.detail || loaded.failed ? shareName(loaded.detail, photo) : null} />
       </div>
 
       <InfoSheet open={infoOpen} onClose={closeInfo} photo={photo} loaded={loaded} showingBack={!!backUrl}
                  onFlip={flip} onFilter={onFilter} />
     </div>
+  );
+}
+
+// Share / Save (§16.6): the phone's share sheet where the browser can share files,
+// otherwise a plain download link. Keyed by photo id, so it starts over for each one.
+function ShareButton({ photo, name }) {
+  const [way, setWay] = useState(null); // null while preparing, then "share" or "download"
+  const fileRef = useRef(null);
+
+  // Fetched ahead of the tap: the browser only allows share() directly in one.
+  useEffect(() => {
+    if (!name) return;
+    let wanted = true;
+    setWay(null);
+    prepareShare(photo.display_url, name).then(
+      (file) => {
+        if (!wanted) return;
+        fileRef.current = file;
+        setWay(canShareFile(file) ? "share" : "download");
+      },
+      () => wanted && setWay("download")
+    );
+    return () => { wanted = false; };
+  }, [photo.display_url, name]);
+
+  const log = () => api.logUsage("download", photo.source_file);
+  const share = () => {
+    navigator.share({ files: [fileRef.current] }).then(log, (e) => {
+      if (e.name !== "AbortError") setWay("download"); // AbortError: they closed the sheet
+    });
+  };
+
+  if (way === "download") {
+    return <a className="phone-share" href={photo.display_url} download={name} onClick={log}>Download</a>;
+  }
+  return (
+    <button className="phone-share" onClick={share} disabled={!way}
+            aria-label={way ? undefined : "Preparing the photo"}>
+      {way ? "Share / Save" : <span className="phone-spinner" />}
+    </button>
   );
 }
 
