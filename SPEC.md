@@ -2391,7 +2391,7 @@ done in `app/ort_threads.py`: onnxruntime sessions get explicit thread counts (2
   idempotent, confirm / remove / undo, no existing tag changed),
   `check_write_contention` with `app.autotag`, `check_visibility`, `check_api_image`.
 
-**Slice 8 — built and pushed (2026-11-14); deploy request `DEV-2026-11-14-11`.** Ops' half is live
+**Slice 8 — ✅ LIVE ON PROD (2026-11-15 UTC, `e852989`, `OPS-2026-11-15-01`).** Timer enabled (first unattended run 2026-11-15 07:30 MST); manual ingest run `ok` in 32 s, container peak 756 MiB; both status topics publishing; a forced failure produced exactly one Telegram. Ops' half is live
 (`OPS-2026-11-14-10`): Mosquitto on LXC 206, login in `/etc/photo-album/mqtt.env` on
 209, HA package with the failed + dead-man alerts, tested end to end. DEV's half:
 `infra/photo-ingest.service` + `.timer` (07:30 America/Denver, `Persistent=false`,
