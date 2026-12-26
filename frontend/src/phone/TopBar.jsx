@@ -16,8 +16,11 @@ export default function TopBar({ total, sort, onToggleSort, activeFilters, onFil
               aria-label={newest ? "Newest first. Show oldest first" : "Oldest first. Show newest first"}>
         <span>{newest ? "↓ Newest" : "↑ Oldest"}</span>
       </button>
-      <button className={`phone-pill ${activeFilters ? "on" : ""}`} onClick={onFilter} aria-haspopup="dialog">
-        <span>Filter{activeFilters > 0 && ` · ${activeFilters}`}</span>
+      {/* The count is a badge on the corner: the button keeps its width, the title its room. */}
+      <button className={`phone-pill phone-filter ${activeFilters ? "on" : ""}`} onClick={onFilter}
+              aria-haspopup="dialog" aria-label={activeFilters ? `Filter, ${activeFilters} on` : undefined}>
+        <span>Filter</span>
+        {activeFilters > 0 && <b aria-hidden="true">{activeFilters}</b>}
       </button>
       <Menu />
     </div>

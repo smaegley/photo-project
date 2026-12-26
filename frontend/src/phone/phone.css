@@ -68,6 +68,13 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 .phone-sort span { min-width: 92px; } /* same width for both labels */
 .phone-pill.on span { background: var(--accent-soft); color: var(--accent); }
 .phone-pill:active span, .phone-button:active { opacity: .6; }
+.phone-filter { position: relative; }
+.phone-filter b {
+  position: absolute; top: 0; right: -5px; display: grid; place-items: center;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--accent); color: var(--bg); font-size: 11.5px; font-weight: 700;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
 
 @media (max-width: 379px) {
   .phone-bar { gap: 2px; }
