@@ -64,14 +64,12 @@ export function usePhotos(filters) {
     return () => { seqRef.current += 1; };
   }, [fetchPage]);
 
-  // Also the retry after an error: it asks for whichever page is still missing.
+  // Also the retry after a later page fails: it asks for the page still missing.
   const loadMore = useCallback(() => {
     const done = pageRef.current > 0 && pageRef.current * PAGE_SIZE >= totalRef.current;
     if (!busyRef.current && !done) fetchPage(pageRef.current + 1);
   }, [fetchPage]);
 
-  const reload = useCallback(() => fetchPage(1), [fetchPage]);
-
   const { photos, total, counts } = result;
-  return { photos, total, counts, loading, error, stale: result.filters !== filters, loadMore, reload };
+  return { photos, total, counts, loading, error, stale: result.filters !== filters, loadMore };
 }

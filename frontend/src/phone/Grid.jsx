@@ -33,6 +33,9 @@ export default function Grid({ photos, total, loading, error, stale, onOpen, onL
   const sentinelRef = useRef(null);
   const groups = useMemo(() => groupByHeading(photos), [photos]);
 
+  // With nothing loaded the cause may be an expired login, which only a page load renews.
+  const retry = photos.length ? onLoadMore : () => window.location.reload();
+
   // Observe afresh after every page: an observer only reports changes, so a sentinel
   // still in range after a short page would never fire again. After an error, only
   // the button retries.
@@ -70,7 +73,7 @@ export default function Grid({ photos, total, loading, error, stale, onOpen, onL
       {error && (
         <div className="phone-message">
           <p>{photos.length ? "Couldn’t load more photos." : "Couldn’t load the photos."}</p>
-          <button className="phone-button" onClick={onLoadMore}>Try again</button>
+          <button className="phone-button" onClick={retry}>Try again</button>
         </div>
       )}
       <div ref={sentinelRef} className="phone-sentinel">

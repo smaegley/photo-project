@@ -110,7 +110,9 @@ export default function PhoneApp() {
       <header className="phone-top" ref={topRef}>
         <TopBar total={totalKnown ? total : null} sort={filters.sort}
                 onToggleSort={toggleSort} activeFilters={activeFilters} onFilter={() => setFiltering(true)} />
-        <NewLine count={newCount} showing={!!filters.publishedAfter} onToggle={toggleNewOnly} />
+        {/* While stale, `total` still belongs to the previous filters. */}
+        <NewLine count={newCount} total={totalKnown && !stale ? total : newCount}
+                 showing={!!filters.publishedAfter} onToggle={toggleNewOnly} />
         {activeFilters > 0 && (
           <Chips filters={filters} nameOf={(kind, id) => names[nameKey(kind, id)]}
                  onToggle={toggleFilter} onYears={setYears} onClear={clearChips} />
